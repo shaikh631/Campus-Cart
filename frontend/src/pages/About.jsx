@@ -1,0 +1,3 @@
+export default function About(){
+  return <div className="about-page"><section className="about-hero"><span className="eyebrow">About Campus Cart</span><h1>A marketplace that makes campus life simpler.</h1><p>Campus Cart helps students buy and sell quality second-hand items within a trusted college community.</p></section><section className="about-grid"><div><span>01</span><h2>Student-first</h2><p>Every experience is designed around campus schedules, budgets and communities.</p></div><div><span>02</span><h2>Responsible reuse</h2><p>Give useful items a second life while reducing waste and making savings.</p></div><div><span>03</span><h2>Safer conversations</h2><p>Chat directly with students and arrange meetups in familiar campus locations.</p></div></section></div>;
+}

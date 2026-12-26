@@ -1,0 +1,10 @@
+import { useEffect, useState } from 'react';
+import api from '../services/api';
+
+export default function Admin(){
+  const [tab,setTab]=useState('users');const [users,setUsers]=useState([]);const [products,setProducts]=useState([]);const [reports,setReports]=useState([]);
+  useEffect(()=>{Promise.all([api.get('/admin/users'),api.get('/admin/products'),api.get('/admin/reports')]).then(([u,p,r])=>{setUsers(u.data.data.users);setProducts(p.data.data.products);setReports(r.data.data.reports)}).catch(()=>{})},[]);
+  const toggleUser=async(user)=>{await api.patch(`/admin/users/${user._id}/status`,{isSuspended:!user.isSuspended});setUsers((items)=>items.map((item)=>item._id===user._id?{...item,isSuspended:!item.isSuspended}:item))};
+  const removeProduct=async(product)=>{if(!window.confirm('Remove this listing?'))return;await api.delete(`/admin/products/${product._id}`);setProducts((items)=>items.map((item)=>item._id===product._id?{...item,status:'removed'}:item))};
+  return <div className="account-page"><div className="dashboard-heading"><div><span className="eyebrow">Administration</span><h1>Admin console</h1></div></div><div className="admin-tabs"><button className={tab==='users'?'active':''} onClick={()=>setTab('users')}>Users</button><button className={tab==='products'?'active':''} onClick={()=>setTab('products')}>Listings</button><button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>Reports</button></div>{tab==='users'&&<div className="admin-table">{users.map((u)=><div key={u._id}><strong>{u.name}</strong><span>{u.email}</span><span>{u.role}</span><button onClick={()=>toggleUser(u)}>{u.isSuspended?'Unsuspend':'Suspend'}</button></div>)}</div>}{tab==='products'&&<div className="admin-table">{products.map((p)=><div key={p._id}><strong>{p.title}</strong><span>{p.seller?.name}</span><span>{p.status}</span><button onClick={()=>removeProduct(p)} disabled={p.status==='removed'}>Remove</button></div>)}</div>}{tab==='reports'&&<div className="admin-table">{reports.map((r)=><div key={r._id}><strong>{r.product?.title}</strong><span>{r.reason}</span><span>{r.status}</span></div>)}</div>}</div>;
+}
