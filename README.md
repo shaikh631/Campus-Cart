@@ -93,7 +93,7 @@ Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 - MongoDB: create a MongoDB Atlas cluster and set its connection string as `MONGODB_URI`.
 - Cloudinary: create an account and set the cloud name and API credentials in the backend environment.
 - Render: deploy `backend/` as a Web Service, set the environment variables, and use `npm install && npm start`.
-- Vercel: deploy `frontend/`, set `VITE_API_BASE_URL` to the Render API URL including `/api/v1`, set `VITE_SOCKET_URL` to the Render origin, and keep `frontend/vercel.json` for SPA routing.
-- Set `CORS_ORIGIN` and `CLIENT_URL` to the deployed Vercel origin. For cross-site HTTP-only cookies, use HTTPS and `sameSite=none`, `secure=true`.
+- Vercel: deploy `frontend/`, set `VITE_API_BASE_URL=/api/v1`, set `VITE_SOCKET_URL` to the Render origin, and keep `frontend/vercel.json`. Its `/api/*` rewrite proxies API requests through the frontend origin so HTTP-only auth cookies remain first-party in the browser.
+- Set `CORS_ORIGIN` and `CLIENT_URL` to the deployed Vercel origin. For cross-site Socket.IO connections, use HTTPS and `sameSite=none`, `secure=true`; browser third-party-cookie restrictions may still affect socket authentication.
 
 Do not commit real secrets. Create initial admin credentials only through the server environment and seed script; ordinary registration cannot assign the admin role.
