@@ -73,6 +73,7 @@ Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/auth/me`
+- `GET /api/v1/auth/socket-token` (short-lived credential for Socket.IO)
 - `GET|PATCH /api/v1/users/profile`
 - `GET|POST /api/v1/products`
 - `GET|PATCH|DELETE /api/v1/products/:id`
@@ -93,7 +94,7 @@ Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 - MongoDB: create a MongoDB Atlas cluster and set its connection string as `MONGODB_URI`.
 - Cloudinary: create an account and set the cloud name and API credentials in the backend environment.
 - Render: deploy `backend/` as a Web Service, set the environment variables, and use `npm install && npm start`.
-- Vercel: deploy `frontend/`, set `VITE_API_BASE_URL=/api/v1`, set `VITE_SOCKET_URL` to the Render origin, and keep `frontend/vercel.json`. Its `/api/*` rewrite proxies API requests through the frontend origin so HTTP-only auth cookies remain first-party in the browser.
-- Set `CORS_ORIGIN` and `CLIENT_URL` to the deployed Vercel origin. For cross-site Socket.IO connections, use HTTPS and `sameSite=none`, `secure=true`; browser third-party-cookie restrictions may still affect socket authentication.
+- Vercel: deploy `frontend/`, set `VITE_API_BASE_URL=/api/v1`, set `VITE_SOCKET_URL` to the Render origin, and keep `frontend/vercel.json`. The `/api/*` rewrite keeps HTTP-only auth cookies first-party for API calls. The authenticated socket-token endpoint returns a short-lived credential for the direct Socket.IO connection to Render, so the socket handshake does not depend on cross-site cookies.
+- On Render, set `CORS_ORIGIN` to the exact deployed Vercel origin (comma-separated when allowing additional frontend origins) and `CLIENT_URL` to the deployed frontend. Express and Socket.IO share this credentialed origin allowlist. Use HTTPS in production.
 
 Do not commit real secrets. Create initial admin credentials only through the server environment and seed script; ordinary registration cannot assign the admin role.

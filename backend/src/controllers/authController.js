@@ -69,6 +69,15 @@ exports.logout = (req, res) => res.clearCookie('token', cookieOptions()).json({ 
 
 exports.me = (req, res) => res.json({ success: true, data: { user: req.user } });
 
+exports.socketToken = (req, res) => {
+  const token = jwt.sign(
+    { id: req.user._id.toString(), purpose: 'socket' },
+    process.env.JWT_SECRET,
+    { expiresIn: '10m' }
+  );
+  res.set('Cache-Control', 'no-store').json({ success: true, data: { token } });
+};
+
 exports.forgotPassword = async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
