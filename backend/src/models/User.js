@@ -10,7 +10,9 @@ const userSchema = new mongoose.Schema({
   year: { type: Number, required: true, min: 1, max: 8 },
   profileImage: { type: String, default: '' },
   role: { type: String, enum: ['user', 'admin'], default: 'user' },
-  isSuspended: { type: Boolean, default: false }
+  isSuspended: { type: Boolean, default: false },
+  passwordResetTokenHash: { type: String, select: false },
+  passwordResetExpires: { type: Date, select: false }
 }, { timestamps: true });
 
 userSchema.pre('save', async function () {

@@ -1,7 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../services/api';
-
-const AuthContext = createContext(null);
+import { AuthContext } from './contextValue';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -11,15 +10,31 @@ export function AuthProvider({ children }) {
     api.get('/auth/me').then(({ data }) => setUser(data.data.user)).catch(() => setUser(null)).finally(() => setLoading(false));
   }, []);
 
-  const login = async (credentials) => {
-    const { data } = await api.post('/auth/login', credentials);
-    setUser(data.data.user);
-    return data.data.user;
+  const login = async ({ email, password, remember = false }) => {
+    try {
+      const { data } = await api.post('/auth/login', { email, password, remember });
+      setUser(data.data.user);
+      return data.data.user;
+    } catch (error) {
+      throw new Error(error?.message || 'Unable to log in. Please try again.');
+    }
   };
-  const register = async (payload) => {
-    const { data } = await api.post('/auth/register', payload);
-    setUser(data.data.user);
-    return data.data.user;
+  const register = async ({ name, email, password, confirmPassword, college, department, year }) => {
+    try {
+      const { data } = await api.post('/auth/register', {
+        name,
+        email,
+        password,
+        confirmPassword,
+        college,
+        department,
+        year: Number(year)
+      });
+      setUser(data.data.user);
+      return data.data.user;
+    } catch (error) {
+      throw new Error(error?.message || 'Unable to create your account. Please try again.');
+    }
   };
   const logout = async () => {
     await api.post('/auth/logout');
@@ -28,5 +43,3 @@ export function AuthProvider({ children }) {
 
   return <AuthContext.Provider value={{ user, setUser, loading, login, register, logout }}>{children}</AuthContext.Provider>;
 }
-
-export const useAuth = () => useContext(AuthContext);
