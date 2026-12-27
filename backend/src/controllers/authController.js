@@ -42,10 +42,47 @@ exports.me = (req, res) => res.json({ success: true, data: { user: req.user } })
 
 exports.profile = async (req, res, next) => {
   try {
+    const user = await User.findById(req.user._id).select('+password');
+    if (!user) throw Object.assign(new Error('Account unavailable'), { statusCode: 404 });
+
     const allowed = ['name','college','department','year','profileImage'];
-    const updates = {};
-    allowed.forEach((key) => { if (req.body[key] !== undefined) updates[key] = req.body[key]; });
-    const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true, runValidators: true });
-    res.json({ success: true, data: { user } });
+    allowed.forEach((key) => {
+      if (req.body[key] !== undefined) user[key] = req.body[key];
+    });
+
+    if (req.body.email !== undefined) {
+      if (!req.body.currentPassword) throw Object.assign(new Error('Current password is required to change email'), { statusCode: 400 });
+      if (!(await user.comparePassword(req.body.currentPassword))) throw Object.assign(new Error('Current password is incorrect'), { statusCode: 401 });
+
+      const email = String(req.body.email).trim().toLower();
+      if (!email) throw Object.assign(new Error('Email is required'), { statusCode: 400 });
+      const approvedDomain = process.env.APPROVED_COLLEGE_EMAIL_DOMAIN;
+      if (approvedDomain && !email.endsWith(`@${approvedDomain.toLowerCase()}`)) throw Object.assign(new Error(`Use an approved college email ending in @${approvedDomain}`), { statusCode: 400 });
+      if (email !== user.email && await User.exists({ email })) throw Object.assign(new Error('Email is already registered'), { statusCode: 409 });
+      user.email = email;
+    }
+
+    if (req.body.newPassword !== undefined || req.body.confirmPassword !== undefined) {
+      const { currentPassword, newPassword, confirmPassword } = req.body;
+      if (!currentPassword || !newPassword || !confirmPassword) throw Object.assign(new Error('Current password, new password, and confirmation are required'), { statusCode: 400 });
+      if (!(await user.comparePassword(currentPassword))) throw Object.assign(new Error('Current password is incorrect'), { statusCode: 401 });
+      if (newPassword.length < 8) throw Object.assign(new Error('Password must be at least 8 characters'), { statusCode: 400 });
+      if (newPassword !== confirmPassword) throw Object.assign(new Error('Passwords do not match'), { statusCode: 400 });
+      if (await user.comparePassword(newPassword)) throw Object.assign(new Error('New password must be different from the current password'), { statusCode: 400 });
+      user.password = newPassword;
+    }
+
+    await user.save();
+    const publicUser = {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      college: user.college,
+      department: user.department,
+      year: user.year,
+      profileImage: user.profileImage,
+      role: user.role
+    };
+    res.json({ success: true, data: { user: publicUser } });
   } catch (error) { next(error); }
 };
