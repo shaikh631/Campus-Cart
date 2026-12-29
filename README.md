@@ -10,7 +10,7 @@ Campus Cart is a full-stack college marketplace for buying, selling and exchangi
 - Image uploads through a backend-proxied Cloudinary flow
 - Listing creation, editing, status changes and deletion
 - Persistent MongoDB wishlist
-- Buyer-seller conversations with Socket.IO real-time messages
+- Authenticated buyer-seller chat with persistent messages, delivery/read receipts, typing indicators, and online presence
 - Reporting and role-based admin tools
 - Responsive desktop, tablet and mobile layouts
 
@@ -39,7 +39,7 @@ Campus-Cart/
         ├── middleware/
         ├── models/
         ├── routes/
-        └── sockets/
+        └── server.js (Socket.IO)
 ```
 
 ## Local setup
@@ -59,11 +59,11 @@ cp .env.example .env
 npm run dev
 ```
 
-Set `MONGODB_URI`, `JWT_SECRET`, approved college domain, and Cloudinary values in `backend/.env`. The frontend runs at `http://localhost:5173`; the API runs at `http://localhost:5000`.
+Set `MONGODB_URI`, `JWT_SECRET`, approved college domain, and Cloudinary values in `backend/.env`. The frontend runs at `http://localhost:5173`; the API and Socket.IO server run at `http://localhost:5000`.
 
 ## Environment variables
 
-Backend: `PORT`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `CLIENT_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `APPROVED_COLLEGE_EMAIL_DOMAIN`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `NODE_ENV`.
+Backend: `PORT`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `CLIENT_URL`, `FRONTEND_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `APPROVED_COLLEGE_EMAIL_DOMAIN`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `NODE_ENV`.
 
 Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 
@@ -89,12 +89,22 @@ Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 - `DELETE /api/v1/admin/products/:id`
 - `GET /api/health`
 
+Chat uses a short-lived JWT from `GET /api/v1/auth/socket-token` for the Socket.IO handshake. After joining a participant-validated conversation, clients exchange `message:send`, `message:new`, `message:delivered`, `message:read`, `message:status`, `typing:start`, `typing:stop`, and `presence:update` events. Message records include the sender, timestamp, delivery/read timestamps, and an optional client-generated idempotency key. Existing conversations/messages remain readable; new conversation records use a canonical participant key to avoid duplicate threads.
+
 ## Deployment
 
 - MongoDB: create a MongoDB Atlas cluster and set its connection string as `MONGODB_URI`.
 - Cloudinary: create an account and set the cloud name and API credentials in the backend environment.
-- Render: deploy `backend/` as a Web Service, set the environment variables, and use `npm install && npm start`.
-- Vercel: deploy `frontend/`, set `VITE_API_BASE_URL=/api/v1`, set `VITE_SOCKET_URL` to the Render origin, and keep `frontend/vercel.json`. The `/api/*` rewrite keeps HTTP-only auth cookies first-party for API calls. The authenticated socket-token endpoint returns a short-lived credential for the direct Socket.IO connection to Render, so the socket handshake does not depend on cross-site cookies.
-- On Render, set `CORS_ORIGIN` to the exact deployed Vercel origin (comma-separated when allowing additional frontend origins) and `CLIENT_URL` to the deployed frontend. Express and Socket.IO share this credentialed origin allowlist. Use HTTPS in production.
+- Render (or another Node host): deploy `backend/` as a Web Service, set the environment variables, and use `npm install && npm start`. Set `NODE_ENV=production`, `MONGODB_URI`, a strong `JWT_SECRET`, and `CORS_ORIGIN` to each exact deployed frontend origin (comma-separated for multiple origins). Set `CLIENT_URL` and `FRONTEND_URL` to the primary frontend origin. The server refuses to start in production if no frontend origin is configured.
+- Vercel: deploy `frontend/` and set `VITE_API_BASE_URL=/api/v1`, `VITE_SOCKET_URL` to the public HTTPS backend origin, then update the backend destination in `frontend/vercel.json` to that same backend. The `/api/*` rewrite keeps HTTP-only auth cookies first-party for API calls. Socket.IO connects directly to the backend using the short-lived socket token, so the socket handshake does not depend on cross-site cookies.
+- Use HTTPS for both deployed domains. Express and Socket.IO share the credentialed origin allowlist. Keep one backend instance for the in-memory online-presence map; a multi-instance deployment needs a shared Socket.IO adapter/presence store and the host's supported WebSocket/session-affinity configuration.
+- `VITE_API_BASE_URL` falls back to `/api/v1` in production (never localhost); `VITE_SOCKET_URL` is required for a production chat connection. The Vite development proxy uses `VITE_API_BASE_URL` to choose the local backend origin.
+
+## Chat data and deployment notes
+
+- `Conversation` stores the product and participants. New conversation writes are protected by a unique product/participant-key index.
+- `Message` stores content, sender, creation time, `deliveredAt`, `readAt`, and an optional `clientMessageId` protected by a unique conversation/sender index.
+- Mongoose creates the declared indexes when the models initialize. Confirm index creation in the production MongoDB logs before enabling chat traffic after a deployment.
+- The Socket.IO server supports WebSocket first and polling fallback, reconnects clients, validates the socket JWT and conversation membership, and only broadcasts chat/typing events into the authorized conversation room.
 
 Do not commit real secrets. Create initial admin credentials only through the server environment and seed script; ordinary registration cannot assign the admin role.

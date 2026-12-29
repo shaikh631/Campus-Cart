@@ -6,6 +6,10 @@ const configuredOrigins = [
   .map((value) => value.trim())
   .filter(Boolean);
 
+if (process.env.NODE_ENV === 'production' && configuredOrigins.length === 0) {
+  throw new Error('Configure CORS_ORIGIN, CLIENT_URL, or FRONTEND_URL with the deployed frontend origin(s)');
+}
+
 const allowedOrigins = new Set(
   (configuredOrigins.length ? configuredOrigins : ['http://localhost:5173'])
     .map((value) => {

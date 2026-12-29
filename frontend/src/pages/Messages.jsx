@@ -8,7 +8,21 @@ import { Button, Feedback, PageState } from '../components/ui';
 
 const socketUrl = import.meta.env.DEV
   ? window.location.origin
-  : import.meta.env.VITE_SOCKET_URL || 'https://campus-cart-94b7.onrender.com';
+  : import.meta.env.VITE_SOCKET_URL;
+
+const mergeMessages = (current, incoming) => {
+  const messages = [...current];
+  incoming.forEach((message) => {
+    const index = messages.findIndex((item) => item._id === message._id
+      || (message.clientMessageId && item.clientMessageId === message.clientMessageId));
+    if (index === -1) messages.push(message);
+    else messages[index] = { ...messages[index], ...message };
+  });
+  return messages.sort((left, right) => new Date(left.createdAt) - new Date(right.createdAt));
+};
+
+const newClientMessageId = () => globalThis.crypto?.randomUUID?.()
+  || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function Messages() {
   const { user } = useAuth();
@@ -22,7 +36,11 @@ export default function Messages() {
   const [sending, setSending] = useState(false);
   const [socketError, setSocketError] = useState('');
   const [socketStatus, setSocketStatus] = useState(requestedConversation ? 'connecting' : 'disconnected');
+  const [onlineUsers, setOnlineUsers] = useState({});
+  const [typingUser, setTypingUser] = useState(null);
   const socketRef = useRef(null);
+  const pendingMessageRef = useRef(null);
+  const typingTimerRef = useRef(null);
   const conversationKey = `${requestedConversation || ''}:${conversationRetry}`;
   const conversationLoading = conversationState.key !== conversationKey;
   const conversationError = conversationLoading ? '' : conversationState.error;
@@ -48,29 +66,50 @@ export default function Messages() {
 
   useEffect(() => {
     if (!active) return undefined;
-
     let current = true;
+    if (!socketUrl) {
+      api.get(`/messages/${active}`)
+        .then(({ data }) => {
+          if (current) setThread({ id: active, messages: data.data.messages, error: '' });
+        })
+        .catch((error) => {
+          if (current) setThread({ id: active, messages: [], error: error.message || 'Unable to load this conversation.' });
+        });
+      return () => { current = false; };
+    }
+
     let refreshingCredentials = false;
     let authRefreshAttempted = false;
     let threadLoaded = false;
     const pendingMessages = [];
-    api.get(`/messages/${active}`)
-      .then(({ data }) => {
-        threadLoaded = true;
+    const socket = io(socketUrl, {
+      withCredentials: true,
+      autoConnect: false,
+      reconnection: true,
+      transports: ['websocket', 'polling']
+    });
+    socketRef.current = socket;
+
+    const refreshThread = async () => {
+      try {
+        const { data } = await api.get(`/messages/${active}`);
         if (!current) return;
-        const messages = [...data.data.messages];
+        const messages = data.data.messages;
         pendingMessages.forEach((message) => {
           if (!messages.some((item) => item._id === message._id)) messages.push(message);
         });
-        setThread({ id: active, messages, error: '' });
-      })
-      .catch((error) => {
+        setThread((state) => ({
+          id: active,
+          messages: mergeMessages(state.id === active ? state.messages : [], messages),
+          error: ''
+        }));
         threadLoaded = true;
+      } catch (error) {
         if (current) setThread({ id: active, messages: [], error: error.message || 'Unable to load this conversation.' });
-      });
+        threadLoaded = true;
+      }
+    };
 
-    const socket = io(socketUrl, { withCredentials: true, autoConnect: false, reconnection: true });
-    socketRef.current = socket;
     const connectWithFreshToken = async () => {
       if (refreshingCredentials) return;
       refreshingCredentials = true;
@@ -104,6 +143,7 @@ export default function Messages() {
           return;
         }
         setSocketStatus('connected');
+        void refreshThread();
       });
     });
     socket.on('connect_error', (error) => {
@@ -114,6 +154,7 @@ export default function Messages() {
         authRefreshAttempted = true;
         setSocketStatus('reconnecting');
         setSocketError('Refreshing your live chat connection…');
+        socket.disconnect();
         void connectWithFreshToken();
         return;
       }
@@ -124,7 +165,7 @@ export default function Messages() {
     });
     socket.on('disconnect', (reason) => {
       if (!current) return;
-      const reconnecting = socket.active;
+      const reconnecting = reason !== 'io client disconnect' && socket.active;
       setSocketStatus(reconnecting ? 'reconnecting' : 'disconnected');
       setSocketError(reconnecting
         ? 'Live chat connection interrupted. Reconnecting…'
@@ -150,20 +191,52 @@ export default function Messages() {
       if (!current) return;
       if (!threadLoaded) {
         if (!pendingMessages.some((item) => item._id === message._id)) pendingMessages.push(message);
-        return;
+      } else {
+        setThread((state) => state.id === active
+          ? { ...state, messages: mergeMessages(state.messages, [message]) }
+          : state);
       }
-      setThread((state) => state.id === active && !state.messages.some((item) => item._id === message._id)
-        ? { ...state, messages: [...state.messages, message] }
-        : state);
+      const own = message.sender?._id === user?.id;
+      if (!own) {
+        const event = document.visibilityState === 'visible' && document.hasFocus() ? 'message:read' : 'message:delivered';
+        socket.emit(event, { conversationId: active, messageId: message._id });
+      }
     });
+    socket.on('message:status', ({ conversationId, messageId, status, timestamp }) => {
+      if (!current || conversationId !== active) return;
+      setThread((state) => {
+        if (state.id !== active) return state;
+        return {
+          ...state,
+          messages: state.messages.map((message) => message._id === messageId ? {
+            ...message,
+            ...(status === 'delivered' && { deliveredAt: timestamp }),
+            ...(status === 'read' && { deliveredAt: message.deliveredAt || timestamp, readAt: timestamp })
+          } : message)
+        };
+      });
+    });
+    socket.on('presence:update', ({ userId, online }) => {
+      if (current) setOnlineUsers((state) => ({ ...state, [userId]: online }));
+    });
+    socket.on('typing:update', ({ userId, typing }) => {
+      if (!current || userId === user?.id) return;
+      setTypingUser(typing ? userId : null);
+      clearTimeout(typingTimerRef.current);
+      if (typing) typingTimerRef.current = setTimeout(() => setTypingUser(null), 3000);
+    });
+    void refreshThread();
     void connectWithFreshToken();
 
     return () => {
       current = false;
+      clearTimeout(typingTimerRef.current);
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = null;
     };
-  }, [active]);
+  }, [active, user?.id]);
+
+  useEffect(() => () => clearTimeout(typingTimerRef.current), []);
 
   const send = (event) => {
     event.preventDefault();
@@ -174,33 +247,52 @@ export default function Messages() {
       setSocketError('Live chat is not connected. Your message was not sent.');
       return;
     }
+    if (pendingMessageRef.current?.content !== content) {
+      pendingMessageRef.current = { id: newClientMessageId(), content };
+    }
+    const clientMessageId = pendingMessageRef.current.id;
     setSending(true);
-    socket.timeout(10000).emit('message:send', { conversationId: active, content }, (timeoutError, response) => {
+    socket.timeout(10000).emit('message:send', { conversationId: active, content, clientMessageId }, (timeoutError, response) => {
       if (socketRef.current !== socket) return;
       setSending(false);
       if (timeoutError || !response?.success) {
         setSocketError(response?.message || 'Message could not be sent. Try again.');
         return;
       }
+      pendingMessageRef.current = null;
       setSocketError('');
       setText((draft) => draft === content ? '' : draft);
+      socket.emit('typing:stop', { conversationId: active });
     });
   };
 
+  const handleTyping = (value) => {
+    setText(value);
+    const socket = socketRef.current;
+    if (!active || !socket?.connected) return;
+    if (value.trim()) socket.emit('typing:start', { conversationId: active });
+    clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => socket.emit('typing:stop', { conversationId: active }), 1200);
+  };
+
   const activeConversation = conversations.find((conversation) => conversation._id === active);
+  const otherParticipant = activeConversation?.participants?.find((person) => person._id !== user?.id);
   const activeMessages = thread.id === active ? thread.messages : [];
   const messagesLoading = Boolean(active && thread.id !== active);
+  const isTyping = Boolean(otherParticipant && typingUser === otherParticipant._id);
+  const isOnline = Boolean(otherParticipant && onlineUsers[otherParticipant._id]);
+  const liveSocketStatus = socketUrl ? socketStatus : 'error';
+  const liveSocketError = socketUrl ? socketError : 'Live chat is not configured. Set VITE_SOCKET_URL to the deployed backend origin.';
   const connectionLabel = {
     connecting: 'Connecting to live chat…',
     connected: 'Live chat connected',
     reconnecting: 'Reconnecting to live chat…',
     disconnected: 'Live chat disconnected',
     error: 'Live chat unavailable'
-  }[socketStatus];
-  const connectionColor = socketStatus === 'connected' ? 'text-green-700' : socketStatus === 'error' || socketStatus === 'disconnected' ? 'text-red-700' : 'text-amber-700';
+  }[liveSocketStatus];
 
   return (
-    <div className={`mx-auto grid min-h-[calc(100vh-8rem)] max-w-7xl overflow-hidden border-x border-line bg-white md:grid-cols-[280px_minmax(0,1fr)] ${active ? 'grid-cols-1' : 'grid-cols-1'}`}>
+    <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-7xl overflow-hidden border-x border-line bg-white md:grid-cols-[280px_minmax(0,1fr)] grid-cols-1">
       <aside className={`min-w-0 border-r border-line ${active ? 'hidden md:block' : 'block'}`}>
         <div className="border-b border-line p-5"><h1 className="text-xl font-bold">Messages</h1></div>
         {conversationLoading ? <PageState loading title="Loading chats" className="m-4 min-h-40"/> : conversationError
@@ -209,7 +301,10 @@ export default function Messages() {
             {conversations.map((conversation) => {
               const other = conversation.participants?.find((person) => person._id !== user?.id);
               return <button type="button" className={`flex w-full items-center gap-3 p-3 text-left hover:bg-brand-soft ${active === conversation._id ? 'bg-brand-soft' : ''}`} key={conversation._id} onClick={() => { if (active !== conversation._id) { setThread({ id: null, messages: [], error: '' }); setSocketStatus('connecting'); setSending(false); } setSocketError(''); setActive(conversation._id); }}>
-                <img className="size-12 shrink-0 rounded-xl bg-brand-soft object-cover" src={conversation.product?.images?.[0] || 'https://placehold.co/100x100/fff0ef/ad2721?text=Item'} alt=""/>
+                <span className="relative shrink-0">
+                  <img className="size-12 rounded-xl bg-brand-soft object-cover" src={conversation.product?.images?.[0] || 'https://placehold.co/100x100/fff0ef/ad2721?text=Item'} alt=""/>
+                  {onlineUsers[other?._id] && <span className="absolute -bottom-1 -right-1 size-3 rounded-full border-2 border-white bg-green-500" aria-label="Online"/>}
+                </span>
                 <span className="min-w-0"><strong className="block truncate text-sm">{other?.name || 'Campus member'}</strong><small className="block truncate text-muted">{conversation.product?.title || 'Listing conversation'}</small></span>
               </button>;
             })}
@@ -220,17 +315,20 @@ export default function Messages() {
         {active ? <>
           <header className="flex items-center gap-3 border-b border-line p-4">
             <Button variant="secondary" className="px-3 md:hidden" aria-label="Back to conversations" onClick={() => { setActive(null); setSocketStatus('disconnected'); setSending(false); }}><ArrowLeft size={18}/></Button>
-            <div className="min-w-0"><strong className="block truncate">{activeConversation?.participants?.find((person) => person._id !== user?.id)?.name || 'Conversation'}</strong><small className="block truncate text-muted">{activeConversation?.product?.title || ''}</small><small className={`block ${connectionColor}`} role="status" aria-live="polite">{connectionLabel}</small></div>
+            <div className="min-w-0"><strong className="block truncate">{otherParticipant?.name || 'Conversation'}</strong><small className="block truncate text-muted">{activeConversation?.product?.title || ''}</small><small className={`block ${isOnline ? 'text-green-700' : 'text-muted'}`} role="status">{isOnline ? 'Online' : 'Offline'} · {connectionLabel}</small></div>
           </header>
           <div className="min-h-0 space-y-3 overflow-y-auto bg-canvas p-4 sm:p-6" aria-live="polite">
             {messagesLoading ? <PageState loading title="Loading messages" className="min-h-40"/> : thread.error ? <PageState title="Messages couldn’t be loaded" message={thread.error}/> : activeMessages.length ? activeMessages.map((message) => {
               const own = message.sender?._id === user?.id;
-              return <div className={`flex ${own ? 'justify-end' : 'justify-start'}`} key={message._id}><div className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[70%] ${own ? 'rounded-br-sm bg-brand text-white' : 'rounded-bl-sm border border-line bg-white'}`}><p className="whitespace-pre-wrap break-words">{message.content}</p><small className={`mt-1 block text-right text-xs ${own ? 'text-red-100' : 'text-muted'}`}>{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div></div>;
+              const status = message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent';
+              const timestamp = new Date(message.createdAt);
+              return <div className={`flex ${own ? 'justify-end' : 'justify-start'}`} key={message._id || message.clientMessageId}><div className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[70%] ${own ? 'rounded-br-sm bg-brand text-white' : 'rounded-bl-sm border border-line bg-white'}`}><p className="whitespace-pre-wrap break-words">{message.content}</p><small className={`mt-1 flex justify-end gap-2 text-xs ${own ? 'text-red-100' : 'text-muted'}`}><time dateTime={timestamp.toISOString()} title={timestamp.toLocaleString()}>{timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{own && <span title={message.readAt ? new Date(message.readAt).toLocaleString() : message.deliveredAt ? new Date(message.deliveredAt).toLocaleString() : 'Sent'}>{status}</span>}</small></div></div>;
             }) : <PageState title="No messages yet" message="Send a message to start this conversation." className="min-h-40"/>}
+            {isTyping && <p className="text-sm italic text-muted" role="status">{otherParticipant?.name || 'They'} is typing…</p>}
           </div>
           <div className="border-t border-line p-3 sm:p-4">
-            {socketError && <Feedback className="mb-3">{socketError}</Feedback>}
-            <form className="flex gap-2" onSubmit={send}><input className="min-w-0 flex-1 rounded-xl border border-line px-4 py-3 focus:border-brand focus:outline-none" aria-label="Write a message" value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a message..." maxLength="2000"/><Button type="submit" aria-label="Send message" disabled={!text.trim() || sending || socketStatus !== 'connected'}><Send size={18}/><span className="hidden sm:inline">{sending ? 'Sending…' : 'Send'}</span></Button></form>
+            {liveSocketError && <Feedback className="mb-3">{liveSocketError}</Feedback>}
+            <form className="flex gap-2" onSubmit={send}><input className="min-w-0 flex-1 rounded-xl border border-line px-4 py-3 focus:border-brand focus:outline-none" aria-label="Write a message" value={text} onChange={(event) => handleTyping(event.target.value)} placeholder="Write a message..." maxLength="2000"/><Button type="submit" aria-label="Send message" disabled={!text.trim() || sending || liveSocketStatus !== 'connected'}><Send size={18}/><span className="hidden sm:inline">{sending ? 'Sending…' : 'Send'}</span></Button></form>
           </div>
         </> : <PageState title="Select a conversation" message="Choose a chat to view your messages." className="m-5 min-h-40"/>}
       </section>
