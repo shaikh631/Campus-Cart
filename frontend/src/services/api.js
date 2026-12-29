@@ -1,6 +1,12 @@
 import axios from 'axios';
 
-const baseURL = import.meta.env.DEV ? '/api/v1' : import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const deployedApiBaseURL = 'https://campus-cart-94b7.onrender.com/api/v1';
+const configuredApiBaseURL = import.meta.env.VITE_API_BASE_URL;
+const baseURL = import.meta.env.DEV
+  ? '/api/v1'
+  : configuredApiBaseURL?.startsWith('https://')
+    ? configuredApiBaseURL
+    : deployedApiBaseURL;
 
 const api = axios.create({
   baseURL,

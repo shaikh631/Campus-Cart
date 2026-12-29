@@ -1,4 +1,13 @@
 require('dotenv').config();
+const requiredEnvironment = [
+  'JWT_SECRET',
+  ...(process.env.NODE_ENV === 'production' ? ['MONGODB_URI'] : [])
+];
+const missingEnvironment = requiredEnvironment.filter((name) => !process.env[name]);
+if (missingEnvironment.length) {
+  throw new Error(`Missing required environment variable(s): ${missingEnvironment.join(', ')}`);
+}
+
 const http = require('http');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');

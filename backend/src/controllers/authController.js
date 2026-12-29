@@ -55,8 +55,10 @@ exports.register = async (req, res, next) => {
 exports.login = async (req, res, next) => {
   try {
     const { email, password, remember } = req.body;
-    if (!email || !password) throw Object.assign(new Error('Email and password are required'), { statusCode: 400 });
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+      throw Object.assign(new Error('Email and password are required'), { statusCode: 400 });
+    }
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
     if (!user || !(await user.comparePassword(password))) throw Object.assign(new Error('Invalid email or password'), { statusCode: 401 });
     if (user.isSuspended) throw Object.assign(new Error('This account has been suspended'), { statusCode: 403 });
     const persistentLogin = remember === true;
