@@ -1,12 +1,9 @@
 import axios from 'axios';
 
-const deployedApiBaseURL = 'https://campus-cart-94b7.onrender.com/api/v1';
-const configuredApiBaseURL = import.meta.env.VITE_API_BASE_URL;
-const baseURL = import.meta.env.DEV
+const isVercelHost = typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app');
+const baseURL = import.meta.env.DEV || isVercelHost
   ? '/api/v1'
-  : configuredApiBaseURL?.startsWith('https://')
-    ? configuredApiBaseURL
-    : deployedApiBaseURL;
+  : import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 const api = axios.create({
   baseURL,

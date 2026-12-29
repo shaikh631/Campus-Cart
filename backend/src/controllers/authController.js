@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const User = require('../models/User');
 
 const cookieOptions = (remember = false) => ({
+  path: '/',
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
   sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
@@ -67,7 +68,10 @@ exports.login = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-exports.logout = (req, res) => res.clearCookie('token', cookieOptions()).json({ success: true, message: 'Logged out' });
+exports.logout = (req, res) => {
+  res.clearCookie('token', cookieOptions());
+  res.json({ success: true, message: 'Logged out' });
+};
 
 exports.me = (req, res) => res.json({ success: true, data: { user: req.user } });
 
