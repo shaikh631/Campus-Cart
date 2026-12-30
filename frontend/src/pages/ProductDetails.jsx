@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Heart, MapPin, MessageCircle, Share2, ShieldCheck } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
@@ -15,6 +15,9 @@ export default function ProductDetails() {
   const [notice, setNotice] = useState('');
   const [reportOpen, setReportOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('cash_on_pickup');
+  const [transaction, setTransaction] = useState(null);
+  const [transactionPending, setTransactionPending] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
   const loading = listing.id !== id;
@@ -23,7 +26,12 @@ export default function ProductDetails() {
   useEffect(() => {
     let current = true;
     api.get(`/products/${id}`)
-      .then(({ data }) => { if (current) setListing({ id, product: data.data.product, error: '' }); })
+      .then(({ data }) => {
+        if (current) {
+          setTransaction(null);
+          setListing({ id, product: data.data.product, error: '' });
+        }
+      })
       .catch((error) => { if (current) setListing({ id, product: null, error: error.message || 'Unable to load this listing.' }); });
     return () => { current = false; };
   }, [id]);
@@ -80,10 +88,32 @@ export default function ProductDetails() {
     }
   };
 
+  const beginPurchase = async () => {
+    if (!user) return navigate('/login', { state: { from: `/product/${id}` } });
+    if (!selectedPaymentOption) return;
+    setActionError('');
+    setNotice('');
+    setTransactionPending(true);
+    try {
+      const { data } = await api.post('/transactions', {
+        productId: id,
+        paymentMethod: selectedPaymentOption.key
+      });
+      setTransaction(data.data.transaction);
+    } catch (error) {
+      setActionError(error.message || 'Unable to start this transaction.');
+    } finally {
+      setTransactionPending(false);
+    }
+  };
+
   if (loading) return <div className="mx-auto max-w-7xl px-4 py-10"><PageState loading title="Loading listing" /></div>;
   if (listing.error || !product) return <div className="mx-auto max-w-7xl px-4 py-10"><PageState title="Listing unavailable" message={listing.error || 'This listing could not be found.'} action={<Button onClick={() => navigate('/marketplace')}>Browse marketplace</Button>} /></div>;
 
   const images = product.images?.length ? product.images : ['https://placehold.co/900x700/fff0ef/ad2721?text=Campus+Cart'];
+  const paymentOptions = product.seller?.availablePaymentMethods || [];
+  const selectedPaymentOption = paymentOptions.find((option) => option.key === selectedPaymentMethod) || paymentOptions[0];
+  const isSeller = Boolean(user && product.seller?._id === user.id);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -106,6 +136,33 @@ export default function ProductDetails() {
         </section>
 
         <aside className="h-fit rounded-2xl border border-line bg-white p-5 shadow-sm lg:sticky lg:top-24">
+          <section className="mb-6 border-b border-line pb-6">
+            <h2 className="text-lg font-semibold">Buy / Contact Seller</h2>
+            <strong className="mt-2 block text-2xl text-brand">₹{Number(product.price).toLocaleString('en-IN')}</strong>
+            {isSeller ? <p className="mt-3 text-sm text-muted">You cannot start a transaction for your own listing.</p>
+              : product.status !== 'active' ? <p className="mt-3 text-sm text-muted">This listing is not available for purchase.</p>
+                : transaction ? <div className="mt-4 rounded-xl bg-brand-soft p-4">
+                  <strong className="block">Transaction {transaction.status}</strong>
+                  <p className="mt-1 text-sm">{transaction.paymentMethod === 'upi' ? 'UPI Payment' : 'Cash on Pickup'} · ₹{Number(transaction.amount).toLocaleString('en-IN')}</p>
+                  <p className="mt-2 text-sm">{transaction.paymentInstructions}</p>
+                  {transaction.paymentMethod === 'upi' && <p className="mt-2 break-all text-sm font-semibold">Seller UPI ID: {transaction.sellerUpiId || product.seller?.upiId}</p>}
+                  <Link className="mt-3 inline-block text-sm font-semibold text-brand hover:underline" to="/dashboard">View transaction history</Link>
+                </div>
+                : paymentOptions.length ? <div className="mt-4">
+                  <p className="text-sm font-medium">Available payment methods</p>
+                  <div className="mt-2 grid gap-2">
+                    {paymentOptions.map((option) => <label key={option.key} className="flex items-center gap-2 rounded-xl border border-line p-3 text-sm">
+                      <input type="radio" name="payment-method" value={option.key} checked={selectedPaymentOption?.key === option.key} onChange={() => setSelectedPaymentMethod(option.key)}/>
+                      {option.label}
+                    </label>)}
+                  </div>
+                  {selectedPaymentOption?.key === 'upi' && <p className="mt-3 break-all rounded-lg bg-canvas p-3 text-sm"><strong>Seller UPI ID:</strong> {product.seller.upiId}</p>}
+                  <p className="mt-3 text-sm text-muted">{selectedPaymentOption?.instructions}</p>
+                  <Button className="mt-4 w-full" disabled={transactionPending || !selectedPaymentOption} onClick={beginPurchase}>
+                    {transactionPending ? 'Starting…' : `Buy with ${selectedPaymentOption?.label || 'selected method'}`}
+                  </Button>
+                </div> : <p className="mt-3 text-sm text-muted">The seller has not enabled a payment method. Contact them to arrange a purchase.</p>}
+          </section>
           <h2 className="text-lg font-semibold">Seller details</h2>
           <div className="my-5 flex items-center gap-3">
             <span className="grid size-12 place-items-center rounded-full bg-brand-soft font-bold text-brand">{product.seller?.name?.[0] || 'S'}</span>

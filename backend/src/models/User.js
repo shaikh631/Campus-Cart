@@ -9,6 +9,11 @@ const userSchema = new mongoose.Schema({
   department: { type: String, required: true, trim: true },
   year: { type: Number, required: true, min: 1, max: 8 },
   profileImage: { type: String, default: '' },
+  upiId: { type: String, trim: true, maxlength: 100, default: '' },
+  paymentPreferences: {
+    upiEnabled: { type: Boolean, default: false },
+    cashOnPickupEnabled: { type: Boolean, default: true }
+  },
   role: { type: String, enum: ['user', 'admin'], default: 'user' },
   isSuspended: { type: Boolean, default: false },
   passwordResetTokenHash: { type: String, select: false },

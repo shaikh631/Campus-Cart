@@ -11,6 +11,7 @@ Campus Cart is a full-stack college marketplace for buying, selling and exchangi
 - Listing creation, editing, status changes and deletion
 - Persistent MongoDB wishlist
 - Authenticated buyer-seller chat with persistent messages, delivery/read receipts, typing indicators, and online presence
+- Manual UPI and Cash on Pickup transactions with seller-managed payment preferences and transaction history
 - Reporting and role-based admin tools
 - Responsive desktop, tablet and mobile layouts
 
@@ -75,6 +76,7 @@ Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 - `GET /api/v1/auth/me`
 - `GET /api/v1/auth/socket-token` (short-lived credential for Socket.IO)
 - `GET|PATCH /api/v1/users/profile`
+- `GET|PATCH /api/v1/users/payment-preferences`
 - `GET|POST /api/v1/products`
 - `GET|PATCH|DELETE /api/v1/products/:id`
 - `PATCH /api/v1/products/:id/status`
@@ -82,6 +84,8 @@ Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 - `POST /api/v1/uploads`
 - `GET|POST /api/v1/messages/conversations`
 - `GET /api/v1/messages/:conversationId`
+- `POST|GET /api/v1/transactions`
+- `PATCH /api/v1/transactions/:id/status`
 - `POST /api/v1/reports`
 - `GET /api/v1/admin/users`
 - `GET /api/v1/admin/products`
@@ -107,5 +111,12 @@ Chat uses a short-lived JWT from `GET /api/v1/auth/socket-token` for the Socket.
 - `Message` stores content, sender, creation time, `deliveredAt`, `readAt`, and an optional `clientMessageId` protected by a unique conversation/sender index.
 - Mongoose creates the declared indexes when the models initialize. Confirm index creation in the production MongoDB logs before enabling chat traffic after a deployment.
 - The Socket.IO server supports WebSocket first and polling fallback, reconnects clients, validates the socket JWT and conversation membership, and only broadcasts chat/typing events into the authorized conversation room.
+
+## Manual payment transactions
+
+- Sellers manage their UPI ID and enable UPI Payment and/or Cash on Pickup from the profile page. Cash on Pickup is enabled for existing accounts by default; UPI must be explicitly enabled with a valid UPI ID.
+- Buyers create a pending transaction using the product's server-stored price. Only one non-cancelled transaction can reserve a listing at a time. Buyer and seller can view the shared transaction from the dashboard.
+- Sellers mark a transaction Paid only after independently confirming receipt of UPI funds or pickup cash. UPI is never auto-verified. Either participant may raise a dispute; status changes are authorization-checked.
+- Transactions record buyer, seller, product, amount, method, status, manual provider, payment instructions, and timestamps. The provider field is an extension point for a future Razorpay Route adapter; no payment-specific environment variables are required, and no Razorpay payments or verification are implemented.
 
 Do not commit real secrets. Create initial admin credentials only through the server environment and seed script; ordinary registration cannot assign the admin role.

@@ -21,6 +21,7 @@ app.use('/api/v1/users', require('./routes/userRoutes'));
 app.use('/api/v1/products', require('./routes/productRoutes'));
 app.use('/api/v1/wishlist', require('./routes/wishlistRoutes'));
 app.use('/api/v1/messages', require('./routes/messageRoutes'));
+app.use('/api/v1/transactions', require('./routes/transactionRoutes'));
 app.use('/api/v1/reports', require('./routes/reportRoutes'));
 app.use('/api/v1/admin', require('./routes/adminRoutes'));
 app.use('/api/v1/uploads', require('./routes/uploadRoutes'));

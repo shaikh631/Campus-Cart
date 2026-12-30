@@ -1,4 +1,5 @@
 const Product = require('../models/Product');
+const { listAvailableMethods } = require('../services/paymentMethods');
 
 exports.list = async (req, res, next) => {
   try {
@@ -25,9 +26,16 @@ exports.list = async (req, res, next) => {
 
 exports.getOne = async (req, res, next) => {
   try {
-    const product = await Product.findById(req.params.id).populate('seller','name college department profileImage');
+    const product = await Product.findById(req.params.id).populate('seller','name college department profileImage upiId paymentPreferences');
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404 });
-    res.json({ success: true, data: { product } });
+    const productData = product.toObject();
+    if (product.seller) {
+      productData.seller.availablePaymentMethods = listAvailableMethods(product.seller);
+      if (!productData.seller.availablePaymentMethods.some((method) => method.key === 'upi')) {
+        productData.seller.upiId = '';
+      }
+    }
+    res.json({ success: true, data: { product: productData } });
   } catch (error) { next(error); }
 };
 

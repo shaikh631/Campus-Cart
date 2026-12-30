@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { Button, Card, Feedback, Input, Select } from '../components/ui';
@@ -11,6 +11,30 @@ export default function Profile() {
   const [feedback, setFeedback] = useState({ profile: '', email: '', password: '' });
   const [errors, setErrors] = useState({ profile: '', email: '', password: '' });
   const [pending, setPending] = useState({ profile: false, email: false, password: false });
+  const [paymentSettings, setPaymentSettings] = useState({
+    upiId: '',
+    paymentPreferences: { upiEnabled: false, cashOnPickupEnabled: true }
+  });
+  const [paymentMessage, setPaymentMessage] = useState({ error: '', success: '' });
+  const [paymentLoading, setPaymentLoading] = useState(true);
+  const [paymentLoadError, setPaymentLoadError] = useState('');
+  const [paymentLoadAttempt, setPaymentLoadAttempt] = useState(0);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    api.get('/users/payment-preferences')
+      .then(({ data }) => {
+        if (current) setPaymentSettings(data.data);
+      })
+      .catch((error) => {
+        if (current) setPaymentLoadError(error.message || 'Unable to load payment preferences.');
+      })
+      .finally(() => {
+        if (current) setPaymentLoading(false);
+      });
+    return () => { current = false; };
+  }, [paymentLoadAttempt]);
 
   const submitProfile = async (event) => {
     event.preventDefault();
@@ -61,6 +85,21 @@ export default function Profile() {
     }
   };
 
+  const submitPaymentSettings = async (event) => {
+    event.preventDefault();
+    setPaymentSaving(true);
+    setPaymentMessage({ error: '', success: '' });
+    try {
+      const { data } = await api.patch('/users/payment-preferences', paymentSettings);
+      setPaymentSettings(data.data);
+      setPaymentMessage({ error: '', success: 'Payment preferences saved.' });
+    } catch (error) {
+      setPaymentMessage({ error: error.message || 'Unable to save payment preferences.', success: '' });
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <div className="mb-8"><span className="text-xs font-bold uppercase tracking-[.16em] text-brand">Settings</span><h1 className="mt-2 text-3xl font-bold">My profile</h1></div>
@@ -78,6 +117,28 @@ export default function Profile() {
             {feedback.profile && <Feedback variant="success">{feedback.profile}</Feedback>}
             <Button type="submit" disabled={pending.profile}>{pending.profile ? 'Saving…' : 'Save profile'}</Button>
           </form>
+        </Card>
+
+        <Card className="p-5 sm:p-6">
+          <h2 className="mb-2 text-lg font-semibold">Seller payment methods</h2>
+          <p className="mb-5 text-sm text-muted">Buyers see only the methods you enable. UPI payments are manual and must be confirmed by you after checking your account.</p>
+          {paymentLoading ? <p className="text-sm text-muted">Loading payment preferences…</p> : paymentLoadError ? <div className="grid gap-3">
+            <Feedback>{paymentLoadError}</Feedback>
+            <Button type="button" variant="secondary" onClick={() => { setPaymentLoading(true); setPaymentLoadError(''); setPaymentLoadAttempt((attempt) => attempt + 1); }}>Retry loading preferences</Button>
+          </div> : <form className="grid gap-4" onSubmit={submitPaymentSettings}>
+            <Input label="UPI ID" placeholder="name@bank" autoComplete="off" maxLength="100" value={paymentSettings.upiId} onChange={(event) => setPaymentSettings((state) => ({ ...state, upiId: event.target.value }))}/>
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-1 accent-brand" checked={paymentSettings.paymentPreferences.upiEnabled} onChange={(event) => setPaymentSettings((state) => ({ ...state, paymentPreferences: { ...state.paymentPreferences, upiEnabled: event.target.checked } }))}/>
+              <span><strong className="block">Accept UPI Payment</strong><span className="text-muted">Enable only after adding a valid UPI ID.</span></span>
+            </label>
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-1 accent-brand" checked={paymentSettings.paymentPreferences.cashOnPickupEnabled} onChange={(event) => setPaymentSettings((state) => ({ ...state, paymentPreferences: { ...state.paymentPreferences, cashOnPickupEnabled: event.target.checked } }))}/>
+              <span><strong className="block">Accept Cash on Pickup</strong><span className="text-muted">The seller confirms payment after receiving cash.</span></span>
+            </label>
+            {paymentMessage.error && <Feedback>{paymentMessage.error}</Feedback>}
+            {paymentMessage.success && <Feedback variant="success">{paymentMessage.success}</Feedback>}
+            <Button type="submit" disabled={paymentSaving}>{paymentSaving ? 'Saving…' : 'Save payment methods'}</Button>
+          </form>}
         </Card>
 
         <div className="grid gap-5">

@@ -3,23 +3,33 @@ import { Link } from 'react-router-dom';
 import { CheckCircle, Heart, Package, Plus, ShoppingBag } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
-import { Button, Card, PageState } from '../components/ui';
+import { Button, Card, Feedback, PageState } from '../components/ui';
 
-const emptyData = { mine: [], wishlist: [] };
+const emptyData = { mine: [], wishlist: [], transactions: [] };
 
 export default function Dashboard() {
   const { user } = useAuth();
   const [retryCount, setRetryCount] = useState(0);
   const [result, setResult] = useState({ key: null, data: emptyData, error: '' });
+  const [transactionError, setTransactionError] = useState('');
+  const [pendingTransactionId, setPendingTransactionId] = useState('');
   const loading = result.key !== retryCount;
   const data = loading ? emptyData : result.data;
   const error = loading ? '' : result.error;
 
   useEffect(() => {
     let current = true;
-    Promise.all([api.get('/products/mine'), api.get('/wishlist')])
-      .then(([mineResponse, wishlistResponse]) => {
-        if (current) setResult({ key: retryCount, data: { mine: mineResponse.data.data.products, wishlist: wishlistResponse.data.data.products }, error: '' });
+    Promise.all([api.get('/products/mine'), api.get('/wishlist'), api.get('/transactions')])
+      .then(([mineResponse, wishlistResponse, transactionResponse]) => {
+        if (current) setResult({
+          key: retryCount,
+          data: {
+            mine: mineResponse.data.data.products,
+            wishlist: wishlistResponse.data.data.products,
+            transactions: transactionResponse.data.data.transactions
+          },
+          error: ''
+        });
       })
       .catch((requestError) => {
         if (current) setResult({ key: retryCount, data: emptyData, error: requestError.message || 'Unable to load your dashboard.' });
@@ -32,6 +42,26 @@ export default function Dashboard() {
 
   const active = data.mine.filter((product) => product.status === 'active').length;
   const sold = data.mine.filter((product) => product.status === 'sold').length;
+  const updateTransaction = async (transactionId, status) => {
+    setPendingTransactionId(transactionId);
+    setTransactionError('');
+    try {
+      const { data: response } = await api.patch(`/transactions/${transactionId}/status`, { status });
+      setResult((state) => ({
+        ...state,
+        data: {
+          ...state.data,
+          transactions: state.data.transactions.map((transaction) => transaction._id === transactionId
+            ? { ...transaction, status: response.data.transaction.status, updatedAt: response.data.transaction.updatedAt }
+            : transaction)
+        }
+      }));
+    } catch (requestError) {
+      setTransactionError(requestError.message || 'Unable to update this transaction.');
+    } finally {
+      setPendingTransactionId('');
+    }
+  };
   const stats = [
     { icon: Package, label: 'Total listings', value: data.mine.length },
     { icon: ShoppingBag, label: 'Active listings', value: active },
@@ -61,6 +91,41 @@ export default function Dashboard() {
         </Card>
         <Card className="h-fit p-5"><h2 className="text-lg font-semibold">Account</h2><strong className="mt-4 block">{user?.name}</strong><p className="mt-1 break-all text-sm text-muted">{user?.email}</p><p className="mt-1 text-sm text-muted">{user?.college}</p><Link className="mt-4 inline-block font-semibold text-brand hover:underline" to="/profile">Manage profile</Link></Card>
       </div>
+      <Card className="mt-6 p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-lg font-semibold">Transactions</h2><p className="text-sm text-muted">Purchases and sales linked to your account.</p></div>
+          <Link className="font-semibold text-brand hover:underline" to="/profile">Manage payment methods</Link>
+        </div>
+        {transactionError && <Feedback className="mb-4">{transactionError}</Feedback>}
+        {data.transactions.length ? <div className="grid gap-3">
+          {data.transactions.map((transaction) => {
+            const isBuyer = transaction.buyer?._id === user?.id;
+            const otherParty = isBuyer ? transaction.seller : transaction.buyer;
+            const canCancel = ['Pending', 'Disputed'].includes(transaction.status);
+            const canDispute = ['Pending', 'Paid'].includes(transaction.status);
+            const canConfirmPaid = !isBuyer && ['Pending', 'Disputed'].includes(transaction.status);
+            return <article className="rounded-xl border border-line p-4" key={transaction._id}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <strong className="block truncate">{transaction.product?.title || 'Listing unavailable'}</strong>
+                  <p className="mt-1 text-sm text-muted">{isBuyer ? 'Bought from' : 'Sold to'} {otherParty?.name || 'Campus member'} · {transaction.paymentMethod === 'upi' ? 'UPI Payment' : 'Cash on Pickup'}</p>
+                  <p className="mt-1 text-xs text-muted">Ref: {transaction._id} · {new Date(transaction.createdAt).toLocaleString()}</p>
+                </div>
+                <div className="text-right">
+                  <strong className="block">₹{Number(transaction.amount).toLocaleString('en-IN')}</strong>
+                  <span className={`text-sm font-semibold ${transaction.status === 'Paid' ? 'text-green-700' : transaction.status === 'Disputed' ? 'text-amber-700' : transaction.status === 'Cancelled' ? 'text-muted' : 'text-brand'}`}>{transaction.status}</span>
+                </div>
+              </div>
+              {transaction.paymentMethod === 'upi' && transaction.status === 'Pending' && <p className="mt-3 text-sm text-muted">UPI transfers are not auto-verified. The seller must confirm receipt before this transaction becomes Paid.</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {canConfirmPaid && <Button disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Paid')}>{pendingTransactionId === transaction._id ? 'Updating…' : 'Confirm payment received'}</Button>}
+                {canCancel && <Button variant="secondary" disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Cancelled')}>Cancel transaction</Button>}
+                {canDispute && <Button variant="subtle" disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Disputed')}>Raise dispute</Button>}
+              </div>
+            </article>;
+          })}
+        </div> : <PageState title="No transactions yet" message="Transactions you start or receive will appear here." className="min-h-32"/>}
+      </Card>
     </div>
   );
 }
