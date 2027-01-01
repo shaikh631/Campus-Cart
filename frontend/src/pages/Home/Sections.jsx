@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowRight, Bike, BookOpen, FlaskConical, HeartHandshake, House, MessageCircle, ShieldCheck, UsersRound } from 'lucide-react';
+import { ArrowRight, Bike, BookOpen, FlaskConical, HeartHandshake, House, MessageCircle, ShieldCheck, Star, UsersRound } from 'lucide-react';
 import api from '../../services/api';
 import ProductCard from '../../components/ProductCard';
 import MarketplaceProductImage from '../../components/MarketplaceProductImage';
@@ -228,7 +228,7 @@ function SellerCard({ seller }) {
     : '';
 
   return (
-    <article className="rounded-2xl border border-line bg-white p-5 transition duration-300 hover:-translate-y-1 hover:shadow-md">
+    <article className="min-h-54 rounded-2xl border border-line bg-white p-5 transition duration-300 hover:-translate-y-1 hover:shadow-md">
       <div className="flex items-center gap-3">
         <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-soft text-sm font-bold text-brand">
           {seller.profileImage && !imageFailed
@@ -244,12 +244,12 @@ function SellerCard({ seller }) {
         {joined ? `Joined ${joined}` : 'New to the marketplace'}
         {seller.listingCount ? ` · ${seller.listingCount} active ${seller.listingCount === 1 ? 'listing' : 'listings'}` : ''}
       </p>
-      {seller.latestListing && <Link
-        className="mt-4 flex min-h-11 items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 text-sm font-semibold text-ink transition hover:bg-brand-soft"
-        to={`/product/${seller.latestListing._id}`}
-      >
-        <span className="truncate">{seller.latestListing.title}</span><ArrowRight className="shrink-0 text-brand" size={16}/>
-      </Link>}
+      <div className="mt-4 flex min-h-11 items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 text-sm text-ink">
+        <span className="font-semibold">Buyer feedback</span>
+        {seller.reviewCount
+          ? <span className="inline-flex items-center gap-1.5 font-semibold"><Star className="fill-champagne text-champagne" size={15}/>{Number(seller.rating || 0).toFixed(1)} <span className="font-normal text-muted">({seller.reviewCount})</span></span>
+          : <span className="font-medium text-muted">New seller</span>}
+      </div>
     </article>
   );
 }
@@ -262,7 +262,7 @@ export function NewSellers() {
 
   useEffect(() => {
     let current = true;
-    api.get('/products/new-sellers', { params: { limit: 6 } })
+    api.get('/products/new-sellers', { params: { limit: 2 } })
       .then(({ data }) => {
         if (!Array.isArray(data.data.sellers)) throw new Error('The new-sellers response was not in the expected format.');
         if (current) setResult({ key: retry, sellers: data.data.sellers, error: '' });
@@ -276,11 +276,10 @@ export function NewSellers() {
   if (!loading && !result.error && !sellers.length) return null;
 
   return (
-    <section className="py-14 sm:py-16" aria-labelledby="new-sellers-heading" data-home-section="sellers">
-      <SectionHeading id="new-sellers-heading" title="Recently joined sellers" description="Meet students who have recently joined the marketplace." href="/marketplace" linkText="Browse listings"/>
+    <section className="py-14 sm:py-16" aria-label="Recently joined sellers" data-home-section="sellers">
       {loading ? <PageState loading title="Loading recently joined sellers" className="min-h-40"/>
         : result.error ? <PageState title="Recently joined sellers couldn’t be loaded" message={result.error} action={<Button variant="secondary" onClick={() => setRetry((count) => count + 1)}>Try again</Button>}/>
-          : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{sellers.map((seller) => <SellerCard key={seller._id} seller={seller}/>)}</div>}
+          : <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-[470px_470px]">{sellers.map((seller) => <SellerCard key={seller._id} seller={seller}/>)}</div>}
     </section>
   );
 }

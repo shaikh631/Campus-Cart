@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Bell, Heart, House, MessageCircle, Plus, Search, UserRound } from 'lucide-react';
+import { Bell, Heart, House, MessageCircle, Plus, Search, UserRound } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { Button, Feedback } from './ui';
 import api from '../services/api';
@@ -42,53 +42,55 @@ export default function Layout() {
       setLogoutError(error.message || 'Unable to log out. Please try again.');
     }
   };
-  const navClass = ({ isActive }) => `rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${isActive ? 'bg-white/10 text-champagne' : 'text-white/75 hover:bg-white/10 hover:text-white'}`;
+  const navClass = ({ isActive }) => `rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${isActive ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-white hover:text-ink'}`;
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-midnight text-white shadow-sm">
-        <div className="border-b border-white/10">
-          <div className="mx-auto flex min-h-8 max-w-7xl items-center justify-center gap-3 px-4 text-[11px] sm:px-6 sm:text-xs">
-            <p className="truncate text-center font-medium text-white/75">A better way to buy, sell and pass things along on campus.</p>
-            <Link className="inline-flex shrink-0 items-center gap-1 font-semibold text-champagne hover:text-white" to="/marketplace">Explore listings<ArrowRight size={13}/></Link>
-          </div>
-        </div>
+      <header
+        className="sticky top-0 z-30 border-b border-line text-ink shadow-[0_4px_0_#d6a85f,0_12px_28px_-20px_rgba(17,24,39,.55)]"
+        style={{ background: 'linear-gradient(110deg, #fbf8f2, #f5f0e8 55%, #f8f2e7)' }}
+      >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex h-16 items-center gap-3 sm:gap-5">
-            <Link to="/" aria-label="Campus Cart home" className="flex shrink-0 items-center gap-2 font-extrabold text-white">
-              <span className="grid size-9 place-items-center rounded-xl bg-champagne text-lg text-midnight">C</span>
-              <span>Campus<span className="text-champagne">Cart</span></span>
+          <div className="flex min-h-16 items-center gap-3 sm:min-h-[72px] sm:gap-5">
+            <Link to="/" aria-label="Campus Cart home" className="group flex shrink-0 items-center gap-2.5 font-extrabold text-ink">
+              <span className="grid size-10 place-items-center rounded-[14px] bg-[linear-gradient(145deg,#f3d49b,#d6a85f)] text-xl text-midnight shadow-[0_4px_0_#b38743] transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-105 sm:size-11">C</span>
+              <span className="text-base sm:text-xl">Campus<span className="text-brand">Cart</span></span>
             </Link>
+            <nav className="ml-4 hidden items-center gap-1 lg:flex" aria-label="Primary navigation">
+              <NavLink className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-semibold transition ${isActive ? 'bg-white text-brand shadow-sm' : 'text-muted hover:bg-white hover:text-ink'}`} to="/marketplace">Marketplace</NavLink>
+              <NavLink className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-semibold transition ${isActive ? 'bg-white text-brand shadow-sm' : 'text-muted hover:bg-white hover:text-ink'}`} to="/catalogue">Catalogue</NavLink>
+              <NavLink className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-semibold transition ${isActive ? 'bg-white text-brand shadow-sm' : 'text-muted hover:bg-white hover:text-ink'}`} to="/about">About</NavLink>
+            </nav>
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-              <Link className="grid size-9 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-champagne sm:size-10 md:hidden" to={user ? '/profile' : '/login'} aria-label="Profile"><UserRound size={19}/></Link>
-              <Link className="hidden size-10 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-champagne md:grid" to="/wishlist" aria-label="Wishlist"><Heart size={19}/></Link>
-              <Link className="hidden size-10 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-champagne md:grid" to="/messages" aria-label="Chat"><MessageCircle size={19}/></Link>
-              {user && <Link className="relative hidden size-10 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-champagne md:grid" to="/notifications" aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`}><Bell size={19}/>{unreadNotifications > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-champagne px-1 text-[10px] font-bold text-midnight">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}</Link>}
-              <Link className="hidden min-h-10 items-center gap-2 rounded-xl bg-champagne px-4 text-sm font-bold text-midnight transition hover:bg-white md:inline-flex" to="/sell"><Plus size={18}/>Sell</Link>
+              <Link className="grid size-10 place-items-center rounded-[14px] text-ink transition hover:-translate-y-0.5 hover:bg-white hover:text-brand md:hidden" to={user ? '/profile' : '/login'} aria-label="Profile"><UserRound size={19}/></Link>
+              <Link className="hidden size-10 place-items-center rounded-[14px] text-ink transition hover:-translate-y-0.5 hover:bg-white hover:text-brand md:grid" to="/wishlist" aria-label="Wishlist"><Heart size={19}/></Link>
+              <Link className="hidden size-10 place-items-center rounded-[14px] text-ink transition hover:-translate-y-0.5 hover:bg-white hover:text-brand md:grid" to="/messages" aria-label="Chat"><MessageCircle size={19}/></Link>
+              {user && <Link className="relative hidden size-10 place-items-center rounded-[14px] text-ink transition hover:-translate-y-0.5 hover:bg-white hover:text-brand md:grid" to="/notifications" aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`}><Bell size={19}/>{unreadNotifications > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-[#c4492d] px-1 text-[10px] font-bold text-white">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}</Link>}
+              <Link className="hidden min-h-11 items-center gap-2 rounded-[10px] bg-midnight px-5 text-sm font-bold text-white shadow-[0_4px_0_#d6a85f] transition hover:-translate-y-0.5 hover:bg-brand md:inline-flex" to="/sell"><Plus size={18}/>Sell</Link>
               <details className="relative hidden md:block">
-                <summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full border border-white/15 text-white/80 transition hover:bg-white/10 hover:text-champagne" aria-label="Account menu"><UserRound size={18}/></summary>
-                <div className="absolute right-0 top-12 z-40 flex w-52 flex-col rounded-xl border border-white/10 bg-midnight p-2 text-white shadow-xl">
+                <summary className="grid size-10 cursor-pointer list-none place-items-center rounded-[14px] border border-line bg-white/70 text-ink transition hover:-translate-y-0.5 hover:border-brand/40 hover:text-brand" aria-label="Account menu"><UserRound size={18}/></summary>
+                <div className="absolute right-0 top-12 z-40 flex w-56 flex-col rounded-2xl border border-line bg-white p-2 text-ink shadow-[0_18px_45px_-12px_rgba(0,0,0,.3)]">
                   {user ? <>
                     <strong className="px-3 py-2 text-sm">{user.name}</strong>
-                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-white/10" to="/dashboard">Dashboard</Link>
-                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-white/10" to="/my-listings">My listings</Link>
-                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-white/10" to="/profile">Profile</Link>
-                    {user.role === 'admin' && <Link className="rounded-lg px-3 py-2 text-sm hover:bg-white/10" to="/admin">Admin</Link>}
-                    <Button variant="subtle" className="justify-start text-white hover:bg-white/10" onClick={handleLogout}>Log out</Button>
+                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-canvas" to="/dashboard">Dashboard</Link>
+                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-canvas" to="/my-listings">My listings</Link>
+                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-canvas" to="/profile">Profile</Link>
+                    {user.role === 'admin' && <Link className="rounded-lg px-3 py-2 text-sm hover:bg-canvas" to="/admin">Admin</Link>}
+                    <Button variant="subtle" className="justify-start text-ink hover:bg-canvas" onClick={handleLogout}>Log out</Button>
                   </> : <>
-                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-white/10" to="/login">Log in</Link>
-                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-white/10" to="/register">Create account</Link>
+                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-canvas" to="/login">Log in</Link>
+                    <Link className="rounded-lg px-3 py-2 text-sm hover:bg-canvas" to="/register">Create account</Link>
                   </>}
                 </div>
               </details>
-              <Button className="px-2.5 text-white hover:bg-white/10 md:hidden" variant="subtle" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? 'Close' : 'Menu'}</Button>
+              <Button className="px-2.5 text-ink hover:bg-white md:hidden" variant="subtle" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? 'Close' : 'Menu'}</Button>
             </div>
           </div>
-          <div className="pb-3">
+          <div className="pb-4">
             <MarketplaceSearch/>
           </div>
         </div>
-        {menuOpen && <nav className="grid gap-1 border-t border-white/10 bg-midnight px-4 py-3 md:hidden" aria-label="Mobile navigation">
+        {menuOpen && <nav className="grid gap-1 border-t border-line bg-[#fbf8f2] px-4 py-3 md:hidden" aria-label="Mobile navigation">
           <NavLink className={navClass} to="/marketplace" onClick={() => setMenuOpen(false)}>Student Marketplace</NavLink>
           <NavLink className={navClass} to="/catalogue" onClick={() => setMenuOpen(false)}>Explore Catalogue</NavLink>
           <NavLink className={navClass} to="/about" onClick={() => setMenuOpen(false)}>About</NavLink>

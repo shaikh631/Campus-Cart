@@ -1,22 +1,62 @@
 import { useDropzone } from 'react-dropzone';
 import { ImagePlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+function PhotoThumb({ file, index, first, onMakeCover, onRemove }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const nextUrl = URL.createObjectURL(file);
+    setUrl(nextUrl);
+    return () => URL.revokeObjectURL(nextUrl);
+  }, [file]);
+
+  return (
+    <div className={first ? 'cover' : ''}>
+      <button type="button" onClick={onMakeCover} aria-label={`Make photo ${index + 1} the cover`}>
+        {url && <img src={url} alt={`Photo ${index + 1}`} />}
+      </button>
+      <button type="button" className="remove" onClick={onRemove} aria-label={`Remove photo ${index + 1}`}>×</button>
+    </div>
+  );
+}
 
 export function PhotoUpload({ files, onSelect }) {
   const { getRootProps, getInputProps, isDragActive, fileRejections } = useDropzone({
     accept: { 'image/jpeg': [], 'image/png': [], 'image/webp': [] },
     maxFiles: 5,
     maxSize: 5 * 1024 * 1024,
-    onDrop: onSelect,
+    onDrop: (selected) => onSelect([...files, ...selected].slice(0, 5)),
   });
 
   return (
     <>
-      <div {...getRootProps()} className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-brand ${isDragActive ? 'border-brand bg-brand-soft' : 'border-line'}`}>
+      <div {...getRootProps()} role="button" className={`sell-drop ${isDragActive ? 'on' : ''}`}>
         <input {...getInputProps()} />
         <ImagePlus size={28} />
         <strong>{files.length ? `${files.length} selected` : 'Drag photos here or click'}</strong>
         <small className="text-gray-500">Up to 5 JPEG, PNG or WebP, 5 MB each</small>
       </div>
+      {files.length > 0 && <p className="sell-photo-count">{files.length} of 5 added{files.length > 1 ? '. Click a photo to make it the cover.' : ''}</p>}
+      {files.length > 0 && (
+        <div className="sell-thumbs" aria-label="Selected photos">
+          {files.map((file, index) => (
+            <PhotoThumb
+              key={`${file.name}-${file.size}-${file.lastModified}`}
+              file={file}
+              index={index}
+              first={index === 0}
+              onMakeCover={() => onSelect([file, ...files.filter((item) => item !== file)])}
+              onRemove={() => onSelect(files.filter((item) => item !== file))}
+            />
+          ))}
+          {files.length < 5 && (
+            <label className="add" title="Add more photos">
+              +
+              <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(event) => onSelect([...files, ...Array.from(event.target.files || [])].slice(0, 5))} />
+            </label>
+          )}
+        </div>
+      )}
       {fileRejections.length > 0 && (
         <p role="alert" className="text-sm text-red-700">Some files were not added. Check the type, size and number of photos.</p>
       )}

@@ -18,7 +18,7 @@ export default function MarketplaceSearch() {
 
   return (
     <form
-      className="flex min-h-12 w-full overflow-hidden rounded-xl border border-white/15 bg-white shadow-sm focus-within:ring-2 focus-within:ring-champagne/60 sm:min-h-14"
+      className="group/search flex min-h-12 w-full overflow-hidden rounded-[16px] border border-white/20 bg-white shadow-[0_6px_0_rgba(205,184,143,.95),0_16px_30px_-16px_rgba(0,0,0,.85)] transition-all focus-within:-translate-y-0.5 focus-within:border-champagne focus-within:shadow-[0_8px_0_rgba(214,168,95,.95),0_20px_36px_-16px_rgba(0,0,0,.85)] sm:min-h-14"
       role="search"
       onSubmit={handleSubmit}
     >

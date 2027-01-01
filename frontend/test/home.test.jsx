@@ -64,9 +64,9 @@ describe('homepage layout and feeds', () => {
     mockHomeFeeds();
     const { container } = renderHome();
 
-    expect(await screen.findByRole('heading', { name: 'Discover Something Worth Finding.' })).toBeTruthy();
-    expect(screen.getByText('Buy, Sell and Discover Within Your Campus.')).toBeTruthy();
-    expect(await screen.findByRole('heading', { name: 'Recently joined sellers' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /CampusCart STUDENT MARKETPLACE/ })).toBeTruthy();
+    expect(screen.getByText(/Buy, sell and pass things along/)).toBeTruthy();
+    expect(await screen.findByText('Student Seller')).toBeTruthy();
 
     const sections = [...container.querySelectorAll('[data-home-section]')].map((section) => section.getAttribute('data-home-section'));
     expect(sections).toEqual([
@@ -84,8 +84,8 @@ describe('homepage layout and feeds', () => {
       'sell-banner'
     ]);
 
-    fireEvent.click(screen.getByRole('button', { name: /02 Find something useful/ }));
-    expect(await screen.findByRole('heading', { name: 'Find something useful, close to campus.' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Bikes' }));
+    expect(screen.getByRole('button', { name: 'Bikes' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('filters the product row by the selected category tab', async () => {
@@ -109,7 +109,7 @@ describe('homepage layout and feeds', () => {
     for (const section of ['categories', 'category-products', 'promos', 'shop-by-need', 'books', 'recent']) {
       expect(container.querySelector(`[data-home-section="${section}"]`)).toBeNull();
     }
-    expect(screen.getByRole('heading', { name: 'Discover Something Worth Finding.' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /CampusCart STUDENT MARKETPLACE/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Good things find their next student.' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sell your item to someone on campus.' })).toBeTruthy();
   });

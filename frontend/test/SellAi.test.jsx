@@ -37,7 +37,7 @@ describe('listing AI assistance', () => {
     await user.type(screen.getByLabelText('Price (₹)'), '300');
     await user.selectOptions(screen.getByLabelText('Category'), 'Books and Study Materials');
     await user.selectOptions(screen.getByLabelText('Condition'), 'Good');
-    await user.click(screen.getByRole('button', { name: 'Generate description with AI' }));
+    await user.click(screen.getByRole('button', { name: 'Generate with AI' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/ai/listing/description', {
       title: 'Physics textbook',

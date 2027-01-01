@@ -1,5 +1,6 @@
 const Product = require('../models/Product');
 const User = require('../models/User');
+const Review = require('../models/Review');
 const { listAvailableMethods } = require('../services/paymentMethods');
 const { buildProductSearch } = require('../services/productSearch');
 
@@ -58,6 +59,17 @@ exports.newSellers = async (req, res, next) => {
       { $sort: { 'seller.createdAt': -1 } },
       { $limit: limit },
       {
+        $lookup: {
+          from: Review.collection.name,
+          let: { sellerId: '$_id' },
+          pipeline: [
+            { $match: { $expr: { $eq: ['$seller', '$$sellerId'] } } },
+            { $group: { _id: null, rating: { $avg: '$rating' }, reviewCount: { $sum: 1 } } }
+          ],
+          as: 'feedback'
+        }
+      },
+      {
         $project: {
           _id: '$seller._id',
           name: '$seller.name',
@@ -65,7 +77,9 @@ exports.newSellers = async (req, res, next) => {
           profileImage: '$seller.profileImage',
           joinedAt: '$seller.createdAt',
           listingCount: 1,
-          latestListing: 1
+          latestListing: 1,
+          rating: { $ifNull: [{ $arrayElemAt: ['$feedback.rating', 0] }, 0] },
+          reviewCount: { $ifNull: [{ $arrayElemAt: ['$feedback.reviewCount', 0] }, 0] }
         }
       }
     ]);
