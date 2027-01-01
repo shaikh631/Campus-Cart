@@ -5,6 +5,7 @@ import { io } from 'socket.io-client';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { Button, Feedback, PageState } from '../components/ui';
+import MarketplaceProductImage from '../components/MarketplaceProductImage';
 
 const socketUrl = import.meta.env.DEV
   ? window.location.origin
@@ -219,6 +220,9 @@ export default function Messages() {
     socket.on('presence:update', ({ userId, online }) => {
       if (current) setOnlineUsers((state) => ({ ...state, [userId]: online }));
     });
+    socket.on('notification:new', () => {
+      if (current) window.dispatchEvent(new CustomEvent('campus-cart:notification'));
+    });
     socket.on('typing:update', ({ userId, typing }) => {
       if (!current || userId === user?.id) return;
       setTypingUser(typing ? userId : null);
@@ -302,7 +306,7 @@ export default function Messages() {
               const other = conversation.participants?.find((person) => person._id !== user?.id);
               return <button type="button" className={`flex w-full items-center gap-3 p-3 text-left hover:bg-brand-soft ${active === conversation._id ? 'bg-brand-soft' : ''}`} key={conversation._id} onClick={() => { if (active !== conversation._id) { setThread({ id: null, messages: [], error: '' }); setSocketStatus('connecting'); setSending(false); } setSocketError(''); setActive(conversation._id); }}>
                 <span className="relative shrink-0">
-                  <img className="size-12 rounded-xl bg-brand-soft object-cover" src={conversation.product?.images?.[0] || 'https://placehold.co/100x100/fff0ef/ad2721?text=Item'} alt=""/>
+                  <div className="size-12 overflow-hidden rounded-xl"><MarketplaceProductImage product={conversation.product}/></div>
                   {onlineUsers[other?._id] && <span className="absolute -bottom-1 -right-1 size-3 rounded-full border-2 border-white bg-green-500" aria-label="Online"/>}
                 </span>
                 <span className="min-w-0"><strong className="block truncate text-sm">{other?.name || 'Campus member'}</strong><small className="block truncate text-muted">{conversation.product?.title || 'Listing conversation'}</small></span>
@@ -322,7 +326,7 @@ export default function Messages() {
               const own = message.sender?._id === user?.id;
               const status = message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent';
               const timestamp = new Date(message.createdAt);
-              return <div className={`flex ${own ? 'justify-end' : 'justify-start'}`} key={message._id || message.clientMessageId}><div className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[70%] ${own ? 'rounded-br-sm bg-brand text-white' : 'rounded-bl-sm border border-line bg-white'}`}><p className="whitespace-pre-wrap break-words">{message.content}</p><small className={`mt-1 flex justify-end gap-2 text-xs ${own ? 'text-red-100' : 'text-muted'}`}><time dateTime={timestamp.toISOString()} title={timestamp.toLocaleString()}>{timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{own && <span title={message.readAt ? new Date(message.readAt).toLocaleString() : message.deliveredAt ? new Date(message.deliveredAt).toLocaleString() : 'Sent'}>{status}</span>}</small></div></div>;
+              return <div className={`flex ${own ? 'justify-end' : 'justify-start'}`} key={message._id || message.clientMessageId}><div className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[70%] ${own ? 'rounded-br-sm bg-brand text-white' : 'rounded-bl-sm border border-line bg-white'}`}><p className="whitespace-pre-wrap break-words">{message.content}</p><small className={`mt-1 flex justify-end gap-2 text-xs ${own ? 'text-white/75' : 'text-muted'}`}><time dateTime={timestamp.toISOString()} title={timestamp.toLocaleString()}>{timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{own && <span title={message.readAt ? new Date(message.readAt).toLocaleString() : message.deliveredAt ? new Date(message.deliveredAt).toLocaleString() : 'Sent'}>{status}</span>}</small></div></div>;
             }) : <PageState title="No messages yet" message="Send a message to start this conversation." className="min-h-40"/>}
             {isTyping && <p className="text-sm italic text-muted" role="status">{otherParticipant?.name || 'They'} is typing…</p>}
           </div>

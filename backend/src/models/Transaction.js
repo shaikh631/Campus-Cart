@@ -10,7 +10,7 @@ const transactionSchema = new mongoose.Schema({
   paymentInstructions: { type: String, trim: true, maxlength: 500 },
   provider: { type: String, enum: ['manual', 'razorpay_route'], default: 'manual', required: true },
   providerReference: { type: String, trim: true, maxlength: 120 },
-  status: { type: String, enum: ['Pending', 'Paid', 'Cancelled', 'Disputed'], default: 'Pending', required: true },
+  status: { type: String, enum: ['Pending', 'Approved', 'Paid', 'Rejected', 'Cancelled', 'Disputed'], default: 'Pending', required: true },
   active: { type: Boolean, default: true, required: true },
   statusUpdatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });

@@ -3,6 +3,9 @@ import api from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { Button, Card, Feedback, Input, Select } from '../components/ui';
 
+const isValidUpiId = (value) => typeof value === 'string'
+  && /^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}$/.test(value.trim());
+
 export default function Profile() {
   const { user, setUser } = useAuth();
   const [form, setForm] = useState(() => ({ name: user?.name || '', college: user?.college || '', department: user?.department || '', year: String(user?.year || '') }));
@@ -20,6 +23,10 @@ export default function Profile() {
   const [paymentLoadError, setPaymentLoadError] = useState('');
   const [paymentLoadAttempt, setPaymentLoadAttempt] = useState(0);
   const [paymentSaving, setPaymentSaving] = useState(false);
+  const normalizedUpiId = paymentSettings.upiId.trim();
+  const upiIdValid = isValidUpiId(normalizedUpiId);
+  const upiIdInvalid = Boolean(normalizedUpiId) && !upiIdValid;
+  const upiEnabled = paymentSettings.paymentPreferences.upiEnabled;
 
   useEffect(() => {
     let current = true;
@@ -90,7 +97,10 @@ export default function Profile() {
     setPaymentSaving(true);
     setPaymentMessage({ error: '', success: '' });
     try {
-      const { data } = await api.patch('/users/payment-preferences', paymentSettings);
+      const { data } = await api.patch('/users/payment-preferences', {
+        ...paymentSettings,
+        upiId: normalizedUpiId
+      });
       setPaymentSettings(data.data);
       setPaymentMessage({ error: '', success: 'Payment preferences saved.' });
     } catch (error) {
@@ -126,18 +136,79 @@ export default function Profile() {
             <Feedback>{paymentLoadError}</Feedback>
             <Button type="button" variant="secondary" onClick={() => { setPaymentLoading(true); setPaymentLoadError(''); setPaymentLoadAttempt((attempt) => attempt + 1); }}>Retry loading preferences</Button>
           </div> : <form className="grid gap-4" onSubmit={submitPaymentSettings}>
-            <Input label="UPI ID" placeholder="name@bank" autoComplete="off" maxLength="100" value={paymentSettings.upiId} onChange={(event) => setPaymentSettings((state) => ({ ...state, upiId: event.target.value }))}/>
-            <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" className="mt-1 accent-brand" checked={paymentSettings.paymentPreferences.upiEnabled} onChange={(event) => setPaymentSettings((state) => ({ ...state, paymentPreferences: { ...state.paymentPreferences, upiEnabled: event.target.checked } }))}/>
-              <span><strong className="block">Accept UPI Payment</strong><span className="text-muted">Enable only after adding a valid UPI ID.</span></span>
-            </label>
-            <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" className="mt-1 accent-brand" checked={paymentSettings.paymentPreferences.cashOnPickupEnabled} onChange={(event) => setPaymentSettings((state) => ({ ...state, paymentPreferences: { ...state.paymentPreferences, cashOnPickupEnabled: event.target.checked } }))}/>
+            <div className="rounded-2xl border border-line bg-canvas/60 p-4 sm:p-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-ink">UPI payments</h3>
+                  <p className="mt-1 text-xs text-muted">Add your UPI ID, then choose whether buyers can use it.</p>
+                </div>
+                <span className={`rounded-full px-3 py-1 text-xs font-semibold ${upiIdValid && upiEnabled ? 'bg-green-50 text-success' : upiIdValid ? 'bg-brand-soft text-brand' : 'bg-white text-muted'}`}>
+                  {upiIdValid && upiEnabled ? 'Enabled' : upiIdValid ? 'Ready to enable' : 'UPI ID required'}
+                </span>
+              </div>
+              <Input
+                id="upi-id"
+                label="UPI ID"
+                placeholder="name@bank"
+                autoComplete="off"
+                maxLength="100"
+                value={paymentSettings.upiId}
+                aria-describedby="upi-id-hint"
+                aria-invalid={upiIdInvalid}
+                disabled={paymentSaving}
+                onChange={(event) => {
+                  setPaymentSettings((state) => ({ ...state, upiId: event.target.value }));
+                  setPaymentMessage({ error: '', success: '' });
+                }}
+              />
+              <p id="upi-id-hint" className={`mt-2 text-xs ${upiIdInvalid ? 'text-error' : 'text-muted'}`} aria-live="polite">
+                {upiIdInvalid
+                  ? 'Enter a valid UPI ID, such as name@bank.'
+                  : upiEnabled && upiIdValid
+                    ? 'UPI is available to buyers. Confirm payment in your UPI app before marking a transaction paid.'
+                    : upiIdValid
+                      ? 'This ID is ready. Enable UPI below to offer it to buyers.'
+                      : 'Add a valid UPI ID before enabling UPI payments.'}
+              </p>
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-4 text-sm transition hover:border-champagne has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70">
+                <input
+                  id="upi-enabled"
+                  type="checkbox"
+                  className="mt-1 accent-brand"
+                  checked={upiEnabled}
+                  disabled={paymentSaving || (!upiIdValid && !upiEnabled)}
+                  aria-describedby="upi-id-hint"
+                  onChange={(event) => {
+                    setPaymentSettings((state) => ({
+                      ...state,
+                      paymentPreferences: { ...state.paymentPreferences, upiEnabled: event.target.checked }
+                    }));
+                    setPaymentMessage({ error: '', success: '' });
+                  }}
+                />
+                <span><strong className="block">Accept UPI Payment</strong><span className="text-muted">UPI appears as a payment option only when this is enabled and your ID is valid.</span></span>
+              </label>
+            </div>
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 text-sm transition hover:border-champagne has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70">
+              <input
+                id="cash-on-pickup-enabled"
+                type="checkbox"
+                className="mt-1 accent-brand"
+                checked={paymentSettings.paymentPreferences.cashOnPickupEnabled}
+                disabled={paymentSaving}
+                onChange={(event) => {
+                  setPaymentSettings((state) => ({
+                    ...state,
+                    paymentPreferences: { ...state.paymentPreferences, cashOnPickupEnabled: event.target.checked }
+                  }));
+                  setPaymentMessage({ error: '', success: '' });
+                }}
+              />
               <span><strong className="block">Accept Cash on Pickup</strong><span className="text-muted">The seller confirms payment after receiving cash.</span></span>
             </label>
             {paymentMessage.error && <Feedback>{paymentMessage.error}</Feedback>}
             {paymentMessage.success && <Feedback variant="success">{paymentMessage.success}</Feedback>}
-            <Button type="submit" disabled={paymentSaving}>{paymentSaving ? 'Saving…' : 'Save payment methods'}</Button>
+            <Button type="submit" disabled={paymentSaving || upiIdInvalid || (upiEnabled && !upiIdValid)}>{paymentSaving ? 'Saving…' : 'Save payment methods'}</Button>
           </form>}
         </Card>
 

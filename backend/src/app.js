@@ -18,8 +18,13 @@ app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeader
 app.get('/api/health', (req, res) => res.json({ success: true, status: 'ok' }));
 app.use('/api/v1/auth', require('./routes/authRoutes'));
 app.use('/api/v1/users', require('./routes/userRoutes'));
+app.use('/api/v1/products/catalogue', require('./routes/catalogueRoutes'));
 app.use('/api/v1/products', require('./routes/productRoutes'));
 app.use('/api/v1/wishlist', require('./routes/wishlistRoutes'));
+app.use('/api/v1/recently-viewed', require('./routes/recentViewRoutes'));
+app.use('/api/v1/reviews', require('./routes/reviewRoutes'));
+app.use('/api/v1/notifications', require('./routes/notificationRoutes'));
+app.use('/api/v1/ai', require('./routes/aiRoutes'));
 app.use('/api/v1/messages', require('./routes/messageRoutes'));
 app.use('/api/v1/transactions', require('./routes/transactionRoutes'));
 app.use('/api/v1/reports', require('./routes/reportRoutes'));

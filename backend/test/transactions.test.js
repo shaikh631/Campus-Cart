@@ -5,9 +5,11 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
+const CatalogueProduct = require('../src/models/CatalogueProduct');
 const Product = require('../src/models/Product');
 const Transaction = require('../src/models/Transaction');
 const User = require('../src/models/User');
+const Notification = require('../src/models/Notification');
 const userRoutes = require('../src/routes/userRoutes');
 const transactionRoutes = require('../src/routes/transactionRoutes');
 
@@ -55,21 +57,29 @@ test('manual payment preferences and transaction routes enforce payment rules', 
   const upiProduct = addProduct(ids.seller, 500);
   const ownProduct = addProduct(ids.buyer, 250);
   const cashProduct = addProduct(ids.otherSeller, 100);
+  const rejectProduct = addProduct(ids.otherSeller, 150);
   const freeProduct = addProduct(ids.otherSeller, 0);
+  const demoProduct = addProduct(ids.otherSeller, 99);
+  demoProduct.productSource = 'HUGGINGFACE';
+  demoProduct.isDemoProduct = true;
   const transactions = [];
+  const notifications = [];
 
   const originals = {
     userFindById: User.findById,
+    catalogueProductExists: CatalogueProduct.exists,
     productFindById: Product.findById,
     productUpdateOne: Product.updateOne,
     transactionCreate: Transaction.create,
     transactionFind: Transaction.find,
     transactionFindById: Transaction.findById,
     transactionFindOne: Transaction.findOne,
-    transactionFindOneAndUpdate: Transaction.findOneAndUpdate
+    transactionFindOneAndUpdate: Transaction.findOneAndUpdate,
+    notificationCreate: Notification.create
   };
   t.after(() => {
     User.findById = originals.userFindById;
+    CatalogueProduct.exists = originals.catalogueProductExists;
     Product.findById = originals.productFindById;
     Product.updateOne = originals.productUpdateOne;
     Transaction.create = originals.transactionCreate;
@@ -77,9 +87,11 @@ test('manual payment preferences and transaction routes enforce payment rules', 
     Transaction.findById = originals.transactionFindById;
     Transaction.findOne = originals.transactionFindOne;
     Transaction.findOneAndUpdate = originals.transactionFindOneAndUpdate;
+    Notification.create = originals.notificationCreate;
   });
 
   User.findById = async (id) => users.get(id.toString()) || null;
+  CatalogueProduct.exists = async () => null;
   Product.findById = (id) => ({
     populate: async () => {
       const product = products.get(id.toString());
@@ -131,6 +143,10 @@ test('manual payment preferences and transaction routes enforce payment rules', 
     Object.assign(transaction, update.$set, { updatedAt: new Date() });
     return transaction;
   };
+  Notification.create = async (record) => {
+    notifications.push(record);
+    return record;
+  };
 
   const app = express();
   app.use(express.json());
@@ -160,6 +176,10 @@ test('manual payment preferences and transaction routes enforce payment rules', 
     upiEnabled: true,
     cashOnPickupEnabled: false
   })).status, 400);
+  assert.equal((await request('/users/payment-preferences', 'PATCH', ids.seller, {
+    upiId: 'seller@upi',
+    paymentPreferences: { upiEnabled: 'true', cashOnPickupEnabled: false }
+  })).status, 400);
   const preferenceResponse = await request('/users/payment-preferences', 'PATCH', ids.seller, {
     upiId: 'seller@upi',
     upiEnabled: true,
@@ -167,12 +187,25 @@ test('manual payment preferences and transaction routes enforce payment rules', 
   });
   assert.equal(preferenceResponse.status, 200);
   assert.equal(users.get(ids.seller.toString()).upiId, 'seller@upi');
+  const nestedPreferenceResponse = await request('/users/payment-preferences', 'PATCH', ids.seller, {
+    upiId: 'seller@upi',
+    paymentPreferences: { upiEnabled: true, cashOnPickupEnabled: false }
+  });
+  assert.equal(nestedPreferenceResponse.status, 200);
+  assert.deepEqual((await nestedPreferenceResponse.json()).data.paymentPreferences, {
+    upiEnabled: true,
+    cashOnPickupEnabled: false
+  });
 
   assert.equal((await request('/transactions', 'POST')).status, 401);
   assert.equal((await request('/transactions', 'POST', ids.buyer, {
     productId: ownProduct._id.toString(),
     paymentMethod: 'cash_on_pickup'
   })).status, 403);
+  assert.equal((await request('/transactions', 'POST', ids.buyer, {
+    productId: demoProduct._id.toString(),
+    paymentMethod: 'cash_on_pickup'
+  })).status, 409);
 
   const createdResponse = await request('/transactions', 'POST', ids.buyer, {
     productId: upiProduct._id.toString(),
@@ -186,6 +219,9 @@ test('manual payment preferences and transaction routes enforce payment rules', 
   assert.equal(created.provider, 'manual');
   assert.equal(created.sellerUpiId, 'seller@upi');
   assert.match(created.paymentInstructions, /not verify UPI payments automatically/);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].user, ids.seller);
+  assert.equal(notifications[0].type, 'purchase_request');
 
   const duplicateResponse = await request('/transactions', 'POST', ids.buyer, {
     productId: upiProduct._id.toString(),
@@ -194,6 +230,12 @@ test('manual payment preferences and transaction routes enforce payment rules', 
   assert.equal(duplicateResponse.status, 200);
   assert.equal((await duplicateResponse.json()).data.transaction._id, created._id);
 
+  const approvalResponse = await request(`/transactions/${created._id}/status`, 'PATCH', ids.seller, { status: 'Approved' });
+  assert.equal(approvalResponse.status, 200);
+  assert.equal((await approvalResponse.json()).data.transaction.status, 'Approved');
+  assert.equal(notifications.length, 2);
+  assert.equal(notifications[1].user, ids.buyer);
+  assert.equal((await request(`/transactions/${created._id}/status`, 'PATCH', ids.buyer, { status: 'Approved' })).status, 403);
   assert.equal((await request(`/transactions/${created._id}/status`, 'PATCH', ids.buyer, { status: 'Paid' })).status, 403);
   const paidResponse = await request(`/transactions/${created._id}/status`, 'PATCH', ids.seller, { status: 'Paid' });
   assert.equal(paidResponse.status, 200);
@@ -228,6 +270,17 @@ test('manual payment preferences and transaction routes enforce payment rules', 
     paymentMethod: 'cash_on_pickup'
   });
   assert.equal(retryAfterCancel.status, 201);
+  const rejectRequest = await request('/transactions', 'POST', ids.buyer, {
+    productId: rejectProduct._id.toString(),
+    paymentMethod: 'cash_on_pickup'
+  });
+  assert.equal(rejectRequest.status, 201);
+  const rejectedTransaction = (await rejectRequest.json()).data.transaction;
+  assert.equal((await request(`/transactions/${rejectedTransaction._id}/status`, 'PATCH', ids.otherSeller, { status: 'Rejected' })).status, 200);
+  assert.equal((await request('/transactions', 'POST', ids.otherBuyer, {
+    productId: rejectProduct._id.toString(),
+    paymentMethod: 'cash_on_pickup'
+  })).status, 201);
   assert.equal((await request('/transactions', 'POST', ids.buyer, {
     productId: freeProduct._id.toString(),
     paymentMethod: 'cash_on_pickup'
@@ -235,8 +288,8 @@ test('manual payment preferences and transaction routes enforce payment rules', 
 
   const historyResponse = await request('/transactions', 'GET', ids.buyer);
   assert.equal(historyResponse.status, 200);
-  assert.equal((await historyResponse.json()).data.transactions.length, 2);
+  assert.equal((await historyResponse.json()).data.transactions.length, 3);
   const sellerHistoryResponse = await request('/transactions', 'GET', ids.otherSeller);
   assert.equal(sellerHistoryResponse.status, 200);
-  assert.equal((await sellerHistoryResponse.json()).data.transactions.length, 2);
+  assert.equal((await sellerHistoryResponse.json()).data.transactions.length, 4);
 });

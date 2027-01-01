@@ -15,6 +15,7 @@ const app = require('./app');
 const Conversation = require('./models/Conversation');
 const Message = require('./models/Message');
 const User = require('./models/User');
+const { createNotification } = require('./services/notifications');
 const { corsOptions } = require('./config/cors');
 
 const server = http.createServer(app);
@@ -173,6 +174,23 @@ io.on('connection', (socket) => {
       await conversation.save();
       const populated = await message.populate('sender', 'name profileImage');
       io.to(conversationId).emit('message:new', populated);
+      const recipient = conversation.participants.find((participant) => participant.toString() !== userId);
+      if (recipient) {
+        const senderName = populated.sender?.name || 'A campus member';
+        void createNotification(io, {
+          user: recipient,
+          actor: userId,
+          type: 'message',
+          title: `New message from ${senderName}`,
+          body: content.trim().slice(0, 200),
+          link: '/messages'
+        }).catch((notificationError) => {
+          console.error('[socket.io] Message notification failed', {
+            userId: recipient.toString(),
+            message: notificationError.message
+          });
+        });
+      }
       if (typeof acknowledge === 'function') acknowledge({ success: true, messageId: message._id });
     } catch (error) {
       console.error('[socket.io] Message send failed', {

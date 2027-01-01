@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { protect } = require('../middleware/auth');
 const products = require('../controllers/productController');
 
+router.get('/new-sellers', products.newSellers);
 router.get('/', products.list);
 router.get('/mine', protect, products.mine);
 router.get('/:id', products.getOne);

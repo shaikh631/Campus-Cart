@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { Button, Feedback, PageState } from '../components/ui';
+import MarketplaceProductImage from '../components/MarketplaceProductImage';
 
 export default function ManageListings() {
   const [retryCount, setRetryCount] = useState(0);
@@ -56,7 +57,7 @@ export default function ManageListings() {
         : error ? <PageState title="Listings couldn’t be loaded" message={error} action={<Button onClick={() => setRetryCount((count) => count + 1)}>Try again</Button>} />
           : products.length ? <div className="grid gap-4">
             {products.map((product) => <article className="grid gap-4 rounded-2xl border border-line bg-white p-4 shadow-sm sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-center" key={product._id}>
-              <img className="aspect-[4/3] w-full rounded-xl object-cover sm:w-[120px]" src={product.images?.[0] || 'https://placehold.co/240x180/fff0ef/ad2721?text=Item'} alt={product.title}/>
+              <div className="aspect-[4/3] w-full overflow-hidden rounded-xl sm:w-[120px]"><MarketplaceProductImage product={product}/></div>
               <div className="min-w-0"><span className={`text-xs font-bold uppercase ${product.status === 'sold' ? 'text-muted' : 'text-brand'}`}>{product.status}</span><h2 className="mt-1 break-words text-lg font-semibold">{product.title}</h2><strong className="text-brand">₹{Number(product.price).toLocaleString('en-IN')}</strong></div>
               <div className="flex flex-wrap gap-2">
                 <Link className="rounded-xl border border-line px-3 py-2 text-sm font-semibold hover:bg-brand-soft" to={`/edit-listing/${product._id}`}>Edit</Link>

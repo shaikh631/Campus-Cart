@@ -11,7 +11,7 @@ export function PhotoUpload({ files, onSelect }) {
 
   return (
     <>
-      <div {...getRootProps()} className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-red-600 ${isDragActive ? 'border-red-600 bg-red-50' : 'border-red-300'}`}>
+      <div {...getRootProps()} className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-brand ${isDragActive ? 'border-brand bg-brand-soft' : 'border-line'}`}>
         <input {...getInputProps()} />
         <ImagePlus size={28} />
         <strong>{files.length ? `${files.length} selected` : 'Drag photos here or click'}</strong>

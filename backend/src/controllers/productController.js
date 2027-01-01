@@ -1,21 +1,11 @@
 const Product = require('../models/Product');
+const User = require('../models/User');
 const { listAvailableMethods } = require('../services/paymentMethods');
+const { buildProductSearch } = require('../services/productSearch');
 
 exports.list = async (req, res, next) => {
   try {
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(parseInt(req.query.limit) || 12, 50);
-    const query = { status: 'active' };
-    if (req.query.category) query.category = req.query.category;
-    if (req.query.condition) query.condition = req.query.condition;
-    if (req.query.college) query.college = new RegExp(req.query.college, 'i');
-    if (req.query.search) query.$text = { $search: req.query.search };
-    if (req.query.minPrice || req.query.maxPrice) {
-      query.price = {};
-      if (req.query.minPrice) query.price.$gte = Number(req.query.minPrice);
-      if (req.query.maxPrice) query.price.$lte = Number(req.query.maxPrice);
-    }
-    const sort = req.query.sort === 'price_asc' ? { price: 1 } : req.query.sort === 'price_desc' ? { price: -1 } : { createdAt: -1 };
+    const { query, page, limit, sort } = buildProductSearch(req.query);
     const [items, total] = await Promise.all([
       Product.find(query).populate('seller','name college profileImage').sort(sort).skip((page - 1) * limit).limit(limit),
       Product.countDocuments(query)
@@ -24,9 +14,72 @@ exports.list = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
+exports.newSellers = async (req, res, next) => {
+  try {
+    const limit = Number(req.query.limit || 6);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 12) {
+      throw Object.assign(new Error('Seller limit must be an integer between 1 and 12'), { statusCode: 400 });
+    }
+    const sellers = await Product.aggregate([
+      {
+        $match: {
+          status: 'active',
+          productSource: { $ne: 'HUGGINGFACE' },
+          isDemoProduct: { $ne: true }
+        }
+      },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          _id: '$seller',
+          latestListing: {
+            $first: {
+              _id: '$_id',
+              title: '$title',
+              images: '$images',
+              category: '$category',
+              price: '$price',
+              createdAt: '$createdAt'
+            }
+          },
+          listingCount: { $sum: 1 }
+        }
+      },
+      {
+        $lookup: {
+          from: User.collection.name,
+          localField: '_id',
+          foreignField: '_id',
+          as: 'seller'
+        }
+      },
+      { $unwind: '$seller' },
+      { $match: { 'seller.role': { $ne: 'admin' }, 'seller.isSuspended': { $ne: true } } },
+      { $sort: { 'seller.createdAt': -1 } },
+      { $limit: limit },
+      {
+        $project: {
+          _id: '$seller._id',
+          name: '$seller.name',
+          college: '$seller.college',
+          profileImage: '$seller.profileImage',
+          joinedAt: '$seller.createdAt',
+          listingCount: 1,
+          latestListing: 1
+        }
+      }
+    ]);
+    res.json({ success: true, data: { sellers } });
+  } catch (error) { next(error); }
+};
+
 exports.getOne = async (req, res, next) => {
   try {
-    const product = await Product.findById(req.params.id).populate('seller','name college department profileImage upiId paymentPreferences');
+    const product = await Product.findOne({
+      _id: req.params.id,
+      productSource: { $ne: 'HUGGINGFACE' },
+      isDemoProduct: { $ne: true }
+    }).populate('seller','name college department profileImage upiId paymentPreferences');
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404 });
     const productData = product.toObject();
     if (product.seller) {
@@ -53,6 +106,9 @@ exports.update = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id);
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404 });
+    if (product.productSource === 'HUGGINGFACE' || product.isDemoProduct === true) {
+      throw Object.assign(new Error('Catalogue products cannot be changed as student listings'), { statusCode: 409 });
+    }
     if (!product.seller.equals(req.user._id) && req.user.role !== 'admin') throw Object.assign(new Error('You can only modify your own listings'), { statusCode: 403 });
     const allowed = ['title','description','price','category','condition','location','contactPreference','images'];
     allowed.forEach((key) => { if (req.body[key] !== undefined) product[key] = req.body[key]; });
@@ -65,6 +121,9 @@ exports.remove = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id);
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404 });
+    if (product.productSource === 'HUGGINGFACE' || product.isDemoProduct === true) {
+      throw Object.assign(new Error('Catalogue products cannot be removed as student listings'), { statusCode: 409 });
+    }
     if (!product.seller.equals(req.user._id) && req.user.role !== 'admin') throw Object.assign(new Error('You can only delete your own listings'), { statusCode: 403 });
     await product.deleteOne();
     res.json({ success: true, message: 'Listing deleted' });
@@ -75,6 +134,9 @@ exports.status = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id);
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404 });
+    if (product.productSource === 'HUGGINGFACE' || product.isDemoProduct === true) {
+      throw Object.assign(new Error('Catalogue products cannot be changed as student listings'), { statusCode: 409 });
+    }
     if (!product.seller.equals(req.user._id) && req.user.role !== 'admin') throw Object.assign(new Error('You can only update your own listings'), { statusCode: 403 });
     if (!['active','sold','removed'].includes(req.body.status)) throw Object.assign(new Error('Invalid status'), { statusCode: 400 });
     product.status = req.body.status;
@@ -85,7 +147,11 @@ exports.status = async (req, res, next) => {
 
 exports.mine = async (req, res, next) => {
   try {
-    const products = await Product.find({ seller: req.user._id }).sort({ createdAt: -1 });
+    const products = await Product.find({
+      seller: req.user._id,
+      productSource: { $ne: 'HUGGINGFACE' },
+      isDemoProduct: { $ne: true }
+    }).sort({ createdAt: -1 });
     res.json({ success: true, data: { products } });
   } catch (error) { next(error); }
 };

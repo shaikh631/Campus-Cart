@@ -10,9 +10,9 @@ export function Preview({ form, files }) {
     <aside className="sticky top-6 hidden self-start rounded-2xl bg-white p-6 text-gray-900 shadow-2xl transition-transform [transform:perspective(900px)_rotateY(-9deg)] hover:[transform:none] motion-reduce:[transform:none] lg:block">
       {image
         ? <img src={image} alt="Listing preview" className="aspect-4/3 w-full rounded-xl object-cover" />
-        : <div className="grid aspect-4/3 place-items-center rounded-xl bg-red-50 text-red-600">Your photo</div>}
+        : <div className="grid aspect-4/3 place-items-center rounded-xl bg-brand-soft text-brand">Your photo</div>}
       <h3 className="mt-3 font-semibold break-words">{form.title || 'Item title'}</h3>
-      <b className="text-2xl text-red-600">₹{form.price || 0}</b>
+      <b className="text-2xl text-brand">₹{form.price || 0}</b>
       <p className="text-gray-500">{form.condition || 'Condition'}, {form.location || 'campus location'}</p>
     </aside>
   );

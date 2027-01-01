@@ -11,6 +11,8 @@ export function useListingForm(edit) {
   const [form, setForm] = useState(EMPTY);
   const [files, setFiles] = useState([]);
   const [error, setError] = useState('');
+  const [aiTask, setAiTask] = useState('');
+  const [priceSuggestion, setPriceSuggestion] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [retry, setRetry] = useState(0);
   const [loadState, setLoadState] = useState({ key: null, error: '' });
@@ -32,8 +34,48 @@ export function useListingForm(edit) {
     return () => { current = false; };
   }, [edit, id, requestKey]);
 
-  const change = (event) => setForm({ ...form, [event.target.name]: event.target.value });
+  const change = (event) => {
+    setPriceSuggestion(null);
+    setForm({ ...form, [event.target.name]: event.target.value });
+  };
   const selectFiles = (selected) => setFiles(selected);
+
+  const generateDescription = async () => {
+    setAiTask('description');
+    setError('');
+    try {
+      const { data } = await api.post('/ai/listing/description', {
+        title: form.title,
+        category: form.category,
+        condition: form.condition,
+        price: form.price,
+        location: form.location
+      });
+      setForm((current) => ({ ...current, description: data.data.description }));
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to generate a description.');
+    } finally {
+      setAiTask('');
+    }
+  };
+
+  const suggestPrice = async () => {
+    setAiTask('price');
+    setError('');
+    try {
+      const { data } = await api.post('/ai/listing/price-suggestion', {
+        title: form.title,
+        category: form.category,
+        condition: form.condition
+      });
+      setPriceSuggestion(data.data);
+      setForm((current) => ({ ...current, price: String(data.data.suggestedPrice) }));
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to suggest a price.');
+    } finally {
+      setAiTask('');
+    }
+  };
 
   const uploadImages = async () => {
     const body = new FormData();
@@ -77,8 +119,12 @@ export function useListingForm(edit) {
     loading: edit && Boolean(id) && loadState.key !== requestKey,
     loadError: loadState.key === requestKey ? loadState.error : '',
     uploading,
+    aiTask,
+    priceSuggestion,
     change,
     selectFiles,
+    generateDescription,
+    suggestPrice,
     submit,
     retryLoad
   };

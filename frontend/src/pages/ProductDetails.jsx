@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Heart, MapPin, MessageCircle, Share2, ShieldCheck } from 'lucide-react';
+import { Heart, MapPin, MessageCircle, Share2, ShieldCheck, Star } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { Button, Feedback, PageState, Textarea } from '../components/ui';
+import MarketplaceProductImage from '../components/MarketplaceProductImage';
 
 const emptyListing = { id: null, product: null, error: '' };
 
@@ -14,10 +15,14 @@ export default function ProductDetails() {
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [reportOpen, setReportOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState('product');
   const [reporting, setReporting] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('cash_on_pickup');
   const [transaction, setTransaction] = useState(null);
   const [transactionPending, setTransactionPending] = useState(false);
+  const [sellerFeedback, setSellerFeedback] = useState({ rating: 0, reviewCount: 0, reviews: [], error: '' });
+  const [reviewForm, setReviewForm] = useState({ rating: '5', comment: '' });
+  const [reviewPending, setReviewPending] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
   const loading = listing.id !== id;
@@ -29,12 +34,41 @@ export default function ProductDetails() {
       .then(({ data }) => {
         if (current) {
           setTransaction(null);
+          setActiveImage(0);
           setListing({ id, product: data.data.product, error: '' });
+          const sellerId = data.data.product.seller?._id;
+          if (sellerId) {
+            api.get(`/reviews/seller/${sellerId}`)
+              .then(({ data: reviewData }) => {
+                if (current) setSellerFeedback({
+                  rating: reviewData.data.rating,
+                  reviewCount: reviewData.data.reviewCount,
+                  reviews: reviewData.data.reviews,
+                  error: ''
+                });
+              })
+              .catch((error) => {
+                if (current) setSellerFeedback((state) => ({ ...state, error: error.message || 'Unable to load seller reviews.' }));
+              });
+          }
+          if (user?.id) {
+            api.post(`/recently-viewed/${id}`).catch((error) => {
+              console.error('[marketplace] Could not record recent view', error.message);
+            });
+            api.get('/transactions').then(({ data: transactionData }) => {
+              if (!current) return;
+              const ownTransaction = transactionData.data.transactions.find((item) =>
+                item.product?._id === id && item.buyer?._id === user.id);
+              if (ownTransaction) setTransaction(ownTransaction);
+            }).catch((error) => {
+              console.error('[marketplace] Could not load transaction for listing', error.message);
+            });
+          }
         }
       })
       .catch((error) => { if (current) setListing({ id, product: null, error: error.message || 'Unable to load this listing.' }); });
     return () => { current = false; };
-  }, [id]);
+  }, [id, user?.id]);
 
   const contact = async () => {
     if (!user) return navigate('/login', { state: { from: `/product/${id}` } });
@@ -65,7 +99,12 @@ export default function ProductDetails() {
     setActionError('');
     try {
       const form = new FormData(event.currentTarget);
-      await api.post('/reports', { product: id, reason: form.get('reason'), description: form.get('description') });
+      await api.post('/reports', {
+        targetType: reportTarget,
+        targetId: reportTarget === 'product' ? id : product.seller._id,
+        reason: form.get('reason'),
+        description: form.get('description')
+      });
       setReportOpen(false);
       setNotice('Thank you. Your report has been submitted.');
     } catch (error) {
@@ -107,10 +146,37 @@ export default function ProductDetails() {
     }
   };
 
+  const submitReview = async (event) => {
+    event.preventDefault();
+    if (!transaction?._id) return;
+    setReviewPending(true);
+    setActionError('');
+    try {
+      await api.post('/reviews', {
+        transactionId: transaction._id,
+        rating: Number(reviewForm.rating),
+        comment: reviewForm.comment
+      });
+      const { data } = await api.get(`/reviews/seller/${product.seller._id}`);
+      setSellerFeedback({
+        rating: data.data.rating,
+        reviewCount: data.data.reviewCount,
+        reviews: data.data.reviews,
+        error: ''
+      });
+      setReviewForm({ rating: '5', comment: '' });
+      setNotice('Your review has been submitted.');
+    } catch (error) {
+      setActionError(error.message || 'Unable to submit your review.');
+    } finally {
+      setReviewPending(false);
+    }
+  };
+
   if (loading) return <div className="mx-auto max-w-7xl px-4 py-10"><PageState loading title="Loading listing" /></div>;
   if (listing.error || !product) return <div className="mx-auto max-w-7xl px-4 py-10"><PageState title="Listing unavailable" message={listing.error || 'This listing could not be found.'} action={<Button onClick={() => navigate('/marketplace')}>Browse marketplace</Button>} /></div>;
 
-  const images = product.images?.length ? product.images : ['https://placehold.co/900x700/fff0ef/ad2721?text=Campus+Cart'];
+  const images = Array.isArray(product.images) ? product.images.filter((image) => typeof image === 'string' && image) : [];
   const paymentOptions = product.seller?.availablePaymentMethods || [];
   const selectedPaymentOption = paymentOptions.find((option) => option.key === selectedPaymentMethod) || paymentOptions[0];
   const isSeller = Boolean(user && product.seller?._id === user.id);
@@ -119,11 +185,11 @@ export default function ProductDetails() {
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,.8fr)]">
         <section className="min-w-0">
-          <div className="grid gap-3 sm:grid-cols-[76px_minmax(0,1fr)]">
-            <div className="order-2 flex gap-2 overflow-auto sm:order-1 sm:flex-col">
+          <div className={`grid gap-3 ${images.length > 1 ? 'sm:grid-cols-[76px_minmax(0,1fr)]' : ''}`}>
+            {images.length > 1 && <div className="order-2 flex gap-2 overflow-auto sm:order-1 sm:flex-col">
               {images.map((image, index) => <button type="button" key={`${image}-${index}`} aria-label={`Show image ${index + 1}`} aria-pressed={activeImage === index} className={`size-16 shrink-0 overflow-hidden rounded-xl border-2 ${activeImage === index ? 'border-brand' : 'border-line'}`} onClick={() => setActiveImage(index)}><img className="size-full object-cover" src={image} alt=""/></button>)}
-            </div>
-            <div className="order-1 aspect-[4/3] overflow-hidden rounded-2xl bg-brand-soft sm:order-2"><img className="size-full object-cover" src={images[activeImage] || images[0]} alt={product.title}/></div>
+            </div>}
+            <div className={`${images.length > 1 ? 'order-1 sm:order-2' : ''} aspect-[4/3] overflow-hidden rounded-2xl bg-brand-soft`}><MarketplaceProductImage product={product} imageUrl={images[activeImage] || images[0]} className="group"/></div>
           </div>
           <div className="mt-7">
             <span className="text-sm font-semibold text-brand">{product.category}</span>
@@ -165,16 +231,48 @@ export default function ProductDetails() {
           </section>
           <h2 className="text-lg font-semibold">Seller details</h2>
           <div className="my-5 flex items-center gap-3">
-            <span className="grid size-12 place-items-center rounded-full bg-brand-soft font-bold text-brand">{product.seller?.name?.[0] || 'S'}</span>
+            {product.seller?.profileImage
+              ? <img className="size-12 rounded-full object-cover" src={product.seller.profileImage} alt=""/>
+              : <span className="grid size-12 place-items-center rounded-full bg-brand-soft font-bold text-brand">{product.seller?.name?.[0] || 'S'}</span>}
             <div><strong className="block">{product.seller?.name || 'Campus member'}</strong><span className="text-sm text-muted">{product.seller?.college}</span></div>
           </div>
+          <p className="mb-4 flex items-center gap-2 text-sm" aria-label={`${sellerFeedback.rating.toFixed(1)} out of 5 stars from ${sellerFeedback.reviewCount} reviews`}>
+            <Star size={16} className="fill-amber-400 text-amber-400"/>
+            <strong>{sellerFeedback.rating ? sellerFeedback.rating.toFixed(1) : 'New seller'}</strong>
+            <span className="text-muted">({sellerFeedback.reviewCount} reviews)</span>
+          </p>
           <p className="mb-4 flex items-center gap-2 text-sm font-medium text-brand"><ShieldCheck size={17}/>Campus community member</p>
           <div className="grid gap-2">
             <Button className="w-full" onClick={contact}><MessageCircle size={18}/>Contact seller</Button>
             <Button variant="secondary" className="w-full" onClick={save}><Heart size={18}/>Add to wishlist</Button>
             <Button variant="subtle" className="w-full" onClick={share}><Share2 size={17}/>Share listing</Button>
           </div>
-          <Button variant="subtle" className="mt-3 px-0 text-sm underline" onClick={() => setReportOpen(true)}>Report this listing</Button>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button variant="subtle" className="px-0 text-sm underline" onClick={() => { setReportTarget('product'); setReportOpen(true); }}>Report listing</Button>
+            {!isSeller && <Button variant="subtle" className="px-0 text-sm underline" onClick={() => { setReportTarget('user'); setReportOpen(true); }}>Report seller</Button>}
+          </div>
+          {user && transaction?.status === 'Paid' && !sellerFeedback.reviews.some((review) => review.transaction === transaction._id) && <form className="mt-6 grid gap-3 border-t border-line pt-5" onSubmit={submitReview}>
+            <h3 className="font-semibold">Rate this seller</h3>
+            <label className="grid gap-1 text-sm font-medium">Rating
+              <select className="rounded-xl border border-line p-3" value={reviewForm.rating} onChange={(event) => setReviewForm((state) => ({ ...state, rating: event.target.value }))}>
+                {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} {rating === 1 ? 'star' : 'stars'}</option>)}
+              </select>
+            </label>
+            <Textarea label="Feedback (optional)" maxLength="1000" value={reviewForm.comment} onChange={(event) => setReviewForm((state) => ({ ...state, comment: event.target.value }))}/>
+            <Button type="submit" disabled={reviewPending}>{reviewPending ? 'Submitting…' : 'Submit review'}</Button>
+          </form>}
+          <section className="mt-6 border-t border-line pt-5" aria-labelledby="seller-reviews-heading">
+            <h3 id="seller-reviews-heading" className="font-semibold">Buyer feedback</h3>
+            {sellerFeedback.error ? <p className="mt-2 text-sm text-muted">{sellerFeedback.error}</p>
+              : sellerFeedback.reviews.length ? <ul className="mt-3 grid gap-3">
+                {sellerFeedback.reviews.slice(0, 3).map((review) => <li key={review._id} className="rounded-xl bg-canvas p-3">
+                  <div className="flex items-center justify-between gap-2"><strong className="text-sm">{review.buyer?.name || 'Campus buyer'}</strong><span className="inline-flex items-center gap-1 text-sm"><Star size={14} className="fill-amber-400 text-amber-400"/>{review.rating}/5</span></div>
+                  {review.product?.title && <p className="mt-1 text-xs text-muted">Purchase: {review.product.title}</p>}
+                  {review.comment && <p className="mt-2 text-sm text-muted">{review.comment}</p>}
+                </li>)}
+              </ul>
+                : <p className="mt-2 text-sm text-muted">No buyer reviews yet.</p>}
+          </section>
         </aside>
       </div>
 
@@ -184,7 +282,7 @@ export default function ProductDetails() {
       {reportOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
         <form className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl" onSubmit={report}>
           <Button variant="subtle" className="absolute right-3 top-3 min-h-9 px-3 text-xl" aria-label="Close report form" onClick={() => setReportOpen(false)}>×</Button>
-          <h2 className="text-xl font-semibold">Report listing</h2>
+          <h2 className="text-xl font-semibold">Report {reportTarget === 'product' ? 'listing' : 'seller'}</h2>
           <label className="mt-5 flex flex-col gap-2 text-sm font-medium">Reason<select className="rounded-xl border border-line p-3" name="reason" required><option>Spam</option><option>Prohibited item</option><option>Misleading information</option><option>Harassment</option><option>Other</option></select></label>
           <Textarea className="mt-4" label="Description" name="description" maxLength="1000"/>
           {actionError && <Feedback className="mt-4">{actionError}</Feedback>}

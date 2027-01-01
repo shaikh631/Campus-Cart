@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { protect } = require('../middleware/auth');
 const Wishlist = require('../models/Wishlist');
+const CatalogueProduct = require('../models/CatalogueProduct');
 
 router.use(protect);
 
@@ -13,6 +14,14 @@ router.get('/', async (req, res, next) => {
 
 router.post('/:productId', async (req, res, next) => {
   try {
+    const catalogueProduct = await CatalogueProduct.exists({
+      _id: req.params.productId,
+      productSource: 'HUGGINGFACE',
+      isDemoProduct: true
+    });
+    if (catalogueProduct) {
+      throw Object.assign(new Error('Catalogue products cannot be saved to the student marketplace wishlist'), { statusCode: 409 });
+    }
     const wishlist = await Wishlist.findOneAndUpdate(
       { user: req.user._id },
       { $addToSet: { products: req.params.productId } },

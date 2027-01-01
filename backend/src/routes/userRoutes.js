@@ -19,14 +19,26 @@ router.get('/payment-preferences', (req, res) => res.json({
 router.patch('/payment-preferences', async (req, res, next) => {
   try {
     const body = req.body || {};
+    if (typeof body !== 'object' || Array.isArray(body)) {
+      throw Object.assign(new Error('Payment preferences must be an object'), { statusCode: 400 });
+    }
     const user = req.user;
     const upiId = body.upiId === undefined ? (user.upiId || '') : String(body.upiId).trim();
     const currentPreferences = user.paymentPreferences || {};
+    const requestedPreferences = body.paymentPreferences;
+    if (requestedPreferences !== undefined
+      && (!requestedPreferences || typeof requestedPreferences !== 'object' || Array.isArray(requestedPreferences))) {
+      throw Object.assign(new Error('Payment preferences must be an object'), { statusCode: 400 });
+    }
     const upiEnabled = body.upiEnabled === undefined
-      ? currentPreferences.upiEnabled === true
+      ? requestedPreferences?.upiEnabled === undefined
+        ? currentPreferences.upiEnabled === true
+        : requestedPreferences.upiEnabled
       : body.upiEnabled;
     const cashOnPickupEnabled = body.cashOnPickupEnabled === undefined
-      ? currentPreferences.cashOnPickupEnabled !== false
+      ? requestedPreferences?.cashOnPickupEnabled === undefined
+        ? currentPreferences.cashOnPickupEnabled !== false
+        : requestedPreferences.cashOnPickupEnabled
       : body.cashOnPickupEnabled;
 
     if (typeof upiEnabled !== 'boolean' || typeof cashOnPickupEnabled !== 'boolean') {

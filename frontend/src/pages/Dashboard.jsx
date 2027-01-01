@@ -4,6 +4,7 @@ import { CheckCircle, Heart, Package, Plus, ShoppingBag } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { Button, Card, Feedback, PageState } from '../components/ui';
+import MarketplaceProductImage from '../components/MarketplaceProductImage';
 
 const emptyData = { mine: [], wishlist: [], transactions: [] };
 
@@ -83,7 +84,7 @@ export default function Dashboard() {
           <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">My listings</h2><Link className="font-semibold text-brand hover:underline" to="/my-listings">View all</Link></div>
           {data.mine.length ? <div className="divide-y divide-line">
             {data.mine.slice(0, 5).map((product) => <div className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-3 py-3 sm:grid-cols-[64px_minmax(0,1fr)_auto_auto]" key={product._id}>
-              <img className="size-14 rounded-lg object-cover" src={product.images?.[0] || 'https://placehold.co/100x100/fff0ef/ad2721?text=Item'} alt=""/>
+              <div className="size-14 overflow-hidden rounded-lg"><MarketplaceProductImage product={product}/></div>
               <div className="min-w-0"><strong className="block truncate">{product.title}</strong><small className="capitalize text-muted">{product.status}</small></div>
               <b>₹{Number(product.price).toLocaleString('en-IN')}</b><Link className="hidden text-sm font-semibold text-brand hover:underline sm:block" to={`/edit-listing/${product._id}`}>Edit</Link>
             </div>)}
@@ -101,9 +102,11 @@ export default function Dashboard() {
           {data.transactions.map((transaction) => {
             const isBuyer = transaction.buyer?._id === user?.id;
             const otherParty = isBuyer ? transaction.seller : transaction.buyer;
-            const canCancel = ['Pending', 'Disputed'].includes(transaction.status);
-            const canDispute = ['Pending', 'Paid'].includes(transaction.status);
-            const canConfirmPaid = !isBuyer && ['Pending', 'Disputed'].includes(transaction.status);
+            const canCancel = ['Pending', 'Approved', 'Disputed'].includes(transaction.status);
+            const canDispute = ['Pending', 'Approved', 'Paid'].includes(transaction.status);
+            const canConfirmPaid = !isBuyer && ['Approved', 'Disputed'].includes(transaction.status);
+            const canApprove = !isBuyer && transaction.status === 'Pending';
+            const canReject = !isBuyer && transaction.status === 'Pending';
             return <article className="rounded-xl border border-line p-4" key={transaction._id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -113,11 +116,13 @@ export default function Dashboard() {
                 </div>
                 <div className="text-right">
                   <strong className="block">₹{Number(transaction.amount).toLocaleString('en-IN')}</strong>
-                  <span className={`text-sm font-semibold ${transaction.status === 'Paid' ? 'text-green-700' : transaction.status === 'Disputed' ? 'text-amber-700' : transaction.status === 'Cancelled' ? 'text-muted' : 'text-brand'}`}>{transaction.status}</span>
+                  <span className={`text-sm font-semibold ${transaction.status === 'Paid' || transaction.status === 'Approved' ? 'text-green-700' : transaction.status === 'Disputed' ? 'text-amber-700' : transaction.status === 'Cancelled' || transaction.status === 'Rejected' ? 'text-muted' : 'text-brand'}`}>{transaction.status}</span>
                 </div>
               </div>
-              {transaction.paymentMethod === 'upi' && transaction.status === 'Pending' && <p className="mt-3 text-sm text-muted">UPI transfers are not auto-verified. The seller must confirm receipt before this transaction becomes Paid.</p>}
+              {transaction.paymentMethod === 'upi' && ['Pending', 'Approved'].includes(transaction.status) && <p className="mt-3 text-sm text-muted">UPI transfers are not auto-verified. The seller must confirm receipt before this transaction becomes Paid.</p>}
               <div className="mt-3 flex flex-wrap gap-2">
+                {canApprove && <Button disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Approved')}>{pendingTransactionId === transaction._id ? 'Updating…' : 'Approve request'}</Button>}
+                {canReject && <Button variant="secondary" disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Rejected')}>Decline request</Button>}
                 {canConfirmPaid && <Button disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Paid')}>{pendingTransactionId === transaction._id ? 'Updating…' : 'Confirm payment received'}</Button>}
                 {canCancel && <Button variant="secondary" disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Cancelled')}>Cancel transaction</Button>}
                 {canDispute && <Button variant="subtle" disabled={pendingTransactionId === transaction._id} onClick={() => updateTransaction(transaction._id, 'Disputed')}>Raise dispute</Button>}

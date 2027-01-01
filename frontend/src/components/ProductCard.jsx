@@ -4,6 +4,7 @@ import api from '../services/api';
 import { useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { Feedback } from './ui';
+import MarketplaceProductImage from './MarketplaceProductImage';
 
 export default function ProductCard({ product, saved = false, onWishChange }) {
   const [isSaved, setIsSaved] = useState(saved);
@@ -30,8 +31,8 @@ export default function ProductCard({ product, saved = false, onWishChange }) {
   };
   return (
     <article className="relative overflow-hidden rounded-2xl border border-line bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-      <Link to={`/product/${product._id}`} className="relative block aspect-[4/3] overflow-hidden bg-brand-soft">
-        <img className="size-full object-cover" src={product.images?.[0] || 'https://placehold.co/600x450/fff0ef/ad2721?text=Campus+Cart'} alt={product.title}/>
+      <Link to={`/product/${product._id}`} className="group relative block aspect-[4/3] overflow-hidden bg-brand-soft">
+        <MarketplaceProductImage product={product}/>
         <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-ink">{product.condition}</span>
       </Link>
       <button disabled={saving} aria-pressed={isSaved} className={`absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-white shadow-sm transition hover:text-brand disabled:opacity-60 ${isSaved ? 'text-brand' : 'text-muted'}`} onClick={toggleWish} aria-label={isSaved ? 'Remove from wishlist' : 'Save listing'}><Heart size={18} fill={isSaved ? 'currentColor' : 'none'}/></button>

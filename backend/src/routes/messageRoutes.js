@@ -3,6 +3,7 @@ const { protect } = require('../middleware/auth');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const Product = require('../models/Product');
+const CatalogueProduct = require('../models/CatalogueProduct');
 
 router.use(protect);
 
@@ -18,7 +19,18 @@ router.get('/conversations', async (req, res, next) => {
 
 router.post('/conversations', async (req, res, next) => {
   try {
+    const catalogueProduct = await CatalogueProduct.exists({
+      _id: req.body.productId,
+      productSource: 'HUGGINGFACE',
+      isDemoProduct: true
+    });
+    if (catalogueProduct) {
+      throw Object.assign(new Error('Catalogue products do not have sellers or messaging'), { statusCode: 409 });
+    }
     const product = await Product.findById(req.body.productId);
+    if (product?.productSource === 'HUGGINGFACE' || product?.isDemoProduct === true) {
+      throw Object.assign(new Error('Catalogue products do not have sellers or messaging'), { statusCode: 409 });
+    }
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404 });
     if (product.seller.equals(req.user._id)) throw Object.assign(new Error('You cannot start a conversation with yourself'), { statusCode: 400 });
     const participants = [req.user._id.toString(), product.seller.toString()].sort();

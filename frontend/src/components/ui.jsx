@@ -4,7 +4,7 @@ const buttonVariants = {
   primary: 'bg-brand text-white shadow-sm hover:bg-brand-dark',
   secondary: 'border border-line bg-white text-ink hover:bg-brand-soft',
   subtle: 'bg-transparent text-brand hover:bg-brand-soft',
-  danger: 'bg-red-700 text-white hover:bg-red-800'
+  danger: 'bg-ink text-white hover:bg-midnight'
 };
 
 export function Button({ variant = 'primary', className = '', type = 'button', ...props }) {
