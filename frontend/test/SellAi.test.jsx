@@ -48,4 +48,17 @@ describe('listing AI assistance', () => {
     }));
     await waitFor(() => expect(screen.getByLabelText('Description').value).toBe('A clean, gently used textbook for campus study.'));
   });
+
+  it('shows provider configuration errors from the backend', async () => {
+    api.post.mockRejectedValue({ message: 'AI provider rejected the configured credentials or model access (HTTP 401)' });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/sell']}>
+        <Routes><Route path="/sell" element={<Sell/>}/></Routes>
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Generate with AI' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('AI provider rejected the configured credentials or model access (HTTP 401)');
+  });
 });

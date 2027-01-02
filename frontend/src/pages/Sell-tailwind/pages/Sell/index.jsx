@@ -1,7 +1,9 @@
+import { useCallback, useRef, useState } from 'react';
 import { Button, PageState } from '../../../../components/ui';
 import { useListingForm } from './useListingForm';
 import { PhotoUpload } from './PhotoUpload';
 import { Preview } from './Preview';
+import ImageLightbox from './ImageLightbox';
 
 const CATEGORIES = ['Electronics', 'Books and Study Materials', 'Notes', 'Fashion', 'Accessories', 'Hostel Essentials', 'Bicycles', 'Furniture', 'Clothing', 'Sports Equipment', 'Others'];
 const CONDITIONS = ['Brand New', 'Like New', 'Good', 'Fair'];
@@ -9,6 +11,17 @@ const CONTACTS = ['Chat', 'Phone', 'Email'];
 
 export default function Sell({ edit = false }) {
   const { form, files, error, loading, loadError, uploading, aiTask, priceSuggestion, change, selectFiles, submit, retryLoad, generateDescription, suggestPrice } = useListingForm(edit);
+  const [activeImage, setActiveImage] = useState(null);
+  const imageTrigger = useRef(null);
+  const openImage = useCallback((src, alt) => {
+    if (!src) return;
+    imageTrigger.current = document.activeElement;
+    setActiveImage({ src, alt });
+  }, []);
+  const closeImage = useCallback(() => {
+    setActiveImage(null);
+    if (imageTrigger.current?.isConnected) imageTrigger.current.focus();
+  }, []);
   const bind = (name) => ({ name, value: form[name], onChange: change });
 
   if (loading) return <div className="mx-auto max-w-5xl px-4 py-10"><PageState loading title="Loading listing" /></div>;
@@ -74,10 +87,16 @@ export default function Sell({ edit = false }) {
 
           <section className="sell-panel">
             <h2>Photos</h2>
-            <PhotoUpload files={files} onSelect={selectFiles} />
+            <PhotoUpload files={files} onSelect={selectFiles} onPreview={openImage} />
             {form.images.length > 0 && (
               <div className="sell-thumbs" aria-label="Existing photos">
-                {form.images.map((image) => <img key={image} src={image} alt="Existing listing" />)}
+                {form.images.map((image, index) => (
+                  <div key={image}>
+                    <button type="button" className="preview" onClick={() => openImage(image, `Existing listing photo ${index + 1}`)} aria-label={`View existing photo ${index + 1} full size`}>
+                      <img src={image} alt={`Existing listing photo ${index + 1}`} />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
             <label className="sell-field">
@@ -93,14 +112,15 @@ export default function Sell({ edit = false }) {
           </section>
         </form>
 
-        <Preview form={form} files={files} />
+        <Preview form={form} files={files} onPreview={openImage} />
       </div>
+      {activeImage && <ImageLightbox src={activeImage.src} alt={activeImage.alt} onClose={closeImage}/>}
     </main>
   );
 }
 
 const sellCss = `
-.sell-ui{--ink:#111827;--gold:#D6A85F;--cream:#F5F0E8;min-height:calc(100vh - 205px);padding:18px 20px 20px;
+.sell-ui{--ink:#111827;--gold:#D6A85F;--cream:#F5F0E8;min-height:calc(100vh - 75px);padding:18px 20px 20px;
   background:radial-gradient(900px 420px at 80% 0,#ecd9b5,transparent),var(--cream);color:var(--ink);font-family:inherit}
 .sell-ui *{box-sizing:border-box}
 .sell-ui header,.sell-grid{max-width:1180px;margin:0 auto}
@@ -135,10 +155,13 @@ const sellCss = `
 .sell-photo-count{font-size:.78rem;color:#5b6270;margin:0 0 8px}
 .sell-thumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 10px}
 .sell-thumbs>div{position:relative;min-width:0}
-.sell-thumbs>div>button:first-child{display:block;width:100%;padding:0;border:0;background:none;cursor:pointer}
+.sell-thumbs>div>button.preview{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}
 .sell-thumbs img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:10px;box-shadow:0 8px 14px -6px #11182788}
 .sell-thumbs .cover img{border:3px solid var(--gold)}
+.sell-thumbs .make-cover{position:absolute;left:4px;top:4px;display:grid;place-items:center;width:22px;height:22px;border:0;border-radius:50%;background:#111827cc;color:#fff;font-size:13px;cursor:pointer}
+.sell-thumbs .cover .make-cover{background:var(--gold);color:var(--ink)}
 .sell-thumbs .remove{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:0;border-radius:50%;background:var(--ink);color:#fff;line-height:1;cursor:pointer}
+.sell-thumbs>div>button.preview:focus-visible,.sell-thumbs .make-cover:focus-visible,.sell-thumbs .remove:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .sell-thumbs .add{position:relative;display:grid;place-items:center;aspect-ratio:1;border:2px dashed var(--gold);border-radius:10px;font-size:1.4rem;color:#8a6a34;cursor:pointer}
 .sell-thumbs .add input{position:absolute;opacity:0;width:1px;height:1px}
 .price-suggestion{margin:8px 0 0;font-size:.875rem;color:#667085}

@@ -10,6 +10,7 @@ const emptyData = { mine: [], wishlist: [], transactions: [] };
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const userId = user?.id ?? user?._id;
   const [retryCount, setRetryCount] = useState(0);
   const [result, setResult] = useState({ key: null, data: emptyData, error: '' });
   const [transactionError, setTransactionError] = useState('');
@@ -100,13 +101,15 @@ export default function Dashboard() {
         {transactionError && <Feedback className="mb-4">{transactionError}</Feedback>}
         {data.transactions.length ? <div className="grid gap-3">
           {data.transactions.map((transaction) => {
-            const isBuyer = transaction.buyer?._id === user?.id;
+            const isBuyer = Boolean(userId) && String(transaction.buyer?._id) === String(userId);
+            const isSeller = Boolean(userId) && String(transaction.seller?._id) === String(userId);
+            const isParticipant = isBuyer || isSeller;
             const otherParty = isBuyer ? transaction.seller : transaction.buyer;
-            const canCancel = ['Pending', 'Approved', 'Disputed'].includes(transaction.status);
-            const canDispute = ['Pending', 'Approved', 'Paid'].includes(transaction.status);
-            const canConfirmPaid = !isBuyer && ['Approved', 'Disputed'].includes(transaction.status);
-            const canApprove = !isBuyer && transaction.status === 'Pending';
-            const canReject = !isBuyer && transaction.status === 'Pending';
+            const canCancel = isParticipant && ['Pending', 'Approved', 'Disputed'].includes(transaction.status);
+            const canDispute = isParticipant && ['Pending', 'Approved', 'Paid'].includes(transaction.status);
+            const canConfirmPaid = isSeller && ['Approved', 'Disputed'].includes(transaction.status);
+            const canApprove = isSeller && transaction.status === 'Pending';
+            const canReject = isSeller && transaction.status === 'Pending';
             return <article className="rounded-xl border border-line p-4" key={transaction._id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">

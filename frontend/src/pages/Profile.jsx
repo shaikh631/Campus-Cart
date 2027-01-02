@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CreditCard, LockKeyhole, Mail, UserRound } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { Button, Card, Feedback, Input, Select } from '../components/ui';
@@ -27,6 +29,7 @@ export default function Profile() {
   const upiIdValid = isValidUpiId(normalizedUpiId);
   const upiIdInvalid = Boolean(normalizedUpiId) && !upiIdValid;
   const upiEnabled = paymentSettings.paymentPreferences.upiEnabled;
+  const initials = user?.name?.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'CC';
 
   useEffect(() => {
     let current = true;
@@ -111,11 +114,31 @@ export default function Profile() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <div className="mb-8"><span className="text-xs font-bold uppercase tracking-[.16em] text-brand">Settings</span><h1 className="mt-2 text-3xl font-bold">My profile</h1></div>
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <header className="mb-7 rounded-2xl border border-line bg-white p-5 shadow-sm sm:flex sm:items-center sm:justify-between sm:gap-5 sm:p-6">
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-soft text-lg font-bold text-brand">{initials}</span>
+          <div className="min-w-0">
+            <span className="text-xs font-bold uppercase tracking-[.16em] text-brand">Account settings</span>
+            <h1 className="mt-1 truncate text-2xl font-bold text-ink sm:text-3xl">My profile</h1>
+            <p className="mt-1 truncate text-sm text-muted">{user?.email}{user?.college ? ` · ${user.college}` : ''}</p>
+          </div>
+        </div>
+        <Link className="mt-4 inline-flex items-center justify-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink transition hover:bg-canvas sm:mt-0" to="/dashboard">Back to dashboard</Link>
+      </header>
+
+      <nav className="mb-6 flex gap-2 overflow-x-auto pb-1" aria-label="Profile sections">
+        <a className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-muted transition hover:bg-canvas hover:text-ink" href="#personal-information">Personal information</a>
+        <a className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-muted transition hover:bg-canvas hover:text-ink" href="#payment-methods">Payment methods</a>
+        <a className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-muted transition hover:bg-canvas hover:text-ink" href="#account-security">Email &amp; password</a>
+      </nav>
+
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Card className="p-5 sm:p-6">
-          <h2 className="mb-5 text-lg font-semibold">Personal information</h2>
+        <Card id="personal-information" className="scroll-mt-24 p-5 sm:p-6 lg:col-start-1 lg:row-start-1">
+          <div className="mb-5 flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><UserRound size={19}/></span>
+            <div><h2 className="text-lg font-semibold">Personal information</h2><p className="mt-1 text-sm text-muted">Keep your campus profile up to date.</p></div>
+          </div>
           <form className="grid gap-4" onSubmit={submitProfile}>
             <Input label="Full name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })}/>
             <Input label="College" required value={form.college} onChange={(event) => setForm({ ...form, college: event.target.value })}/>
@@ -129,9 +152,12 @@ export default function Profile() {
           </form>
         </Card>
 
-        <Card className="p-5 sm:p-6">
-          <h2 className="mb-2 text-lg font-semibold">Seller payment methods</h2>
-          <p className="mb-5 text-sm text-muted">Buyers see only the methods you enable. UPI payments are manual and must be confirmed by you after checking your account.</p>
+        <Card id="payment-methods" className="order-3 scroll-mt-24 p-5 sm:p-6 lg:order-none lg:col-start-1 lg:row-start-2">
+          <div className="mb-5 flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CreditCard size={19}/></span>
+            <div><h2 className="text-lg font-semibold">Seller payment methods</h2><p className="mt-1 text-sm text-muted">Choose how buyers can pay for your listings.</p></div>
+          </div>
+          <p className="mb-5 text-sm leading-6 text-muted">UPI payments are manual. Confirm receipt in your account before marking a transaction as paid.</p>
           {paymentLoading ? <p className="text-sm text-muted">Loading payment preferences…</p> : paymentLoadError ? <div className="grid gap-3">
             <Feedback>{paymentLoadError}</Feedback>
             <Button type="button" variant="secondary" onClick={() => { setPaymentLoading(true); setPaymentLoadError(''); setPaymentLoadAttempt((attempt) => attempt + 1); }}>Retry loading preferences</Button>
@@ -212,9 +238,12 @@ export default function Profile() {
           </form>}
         </Card>
 
-        <div className="grid gap-5">
+        <div id="account-security" className="order-2 grid scroll-mt-24 gap-5 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <Card className="p-5 sm:p-6">
-            <h2 className="mb-5 text-lg font-semibold">Change email</h2>
+            <div className="mb-5 flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Mail size={19}/></span>
+              <div><h2 className="text-lg font-semibold">Change email</h2><p className="mt-1 text-sm text-muted">Use your current password to verify this change.</p></div>
+            </div>
             <form className="grid gap-4" onSubmit={submitEmail}>
               <Input label="Email address" type="email" required autoComplete="email" value={emailForm.email} onChange={(event) => setEmailForm({ ...emailForm, email: event.target.value })}/>
               <Input label="Current password" type="password" required autoComplete="current-password" value={emailForm.currentPassword} onChange={(event) => setEmailForm({ ...emailForm, currentPassword: event.target.value })}/>
@@ -224,7 +253,10 @@ export default function Profile() {
             </form>
           </Card>
           <Card className="p-5 sm:p-6">
-            <h2 className="mb-5 text-lg font-semibold">Change password</h2>
+            <div className="mb-5 flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><LockKeyhole size={19}/></span>
+              <div><h2 className="text-lg font-semibold">Change password</h2><p className="mt-1 text-sm text-muted">Choose a strong password you haven’t used before.</p></div>
+            </div>
             <form className="grid gap-4" onSubmit={submitPassword}>
               <Input label="Current password" type="password" required autoComplete="current-password" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm({ ...passwordForm, currentPassword: event.target.value })}/>
               <Input label="New password" type="password" minLength="8" required autoComplete="new-password" value={passwordForm.newPassword} onChange={(event) => setPasswordForm({ ...passwordForm, newPassword: event.target.value })}/>

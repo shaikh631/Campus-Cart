@@ -2,7 +2,7 @@ import { useDropzone } from 'react-dropzone';
 import { ImagePlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-function PhotoThumb({ file, index, first, onMakeCover, onRemove }) {
+function PhotoThumb({ file, index, first, onMakeCover, onRemove, onPreview }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const nextUrl = URL.createObjectURL(file);
@@ -12,15 +12,16 @@ function PhotoThumb({ file, index, first, onMakeCover, onRemove }) {
 
   return (
     <div className={first ? 'cover' : ''}>
-      <button type="button" onClick={onMakeCover} aria-label={`Make photo ${index + 1} the cover`}>
+      <button type="button" className="preview" onClick={() => onPreview(url, `Photo ${index + 1}`)} aria-label={`View photo ${index + 1} full size`}>
         {url && <img src={url} alt={`Photo ${index + 1}`} />}
       </button>
+      <button type="button" className="make-cover" onClick={onMakeCover} aria-label={`Make photo ${index + 1} the cover`} title="Make cover">★</button>
       <button type="button" className="remove" onClick={onRemove} aria-label={`Remove photo ${index + 1}`}>×</button>
     </div>
   );
 }
 
-export function PhotoUpload({ files, onSelect }) {
+export function PhotoUpload({ files, onSelect, onPreview }) {
   const { getRootProps, getInputProps, isDragActive, fileRejections } = useDropzone({
     accept: { 'image/jpeg': [], 'image/png': [], 'image/webp': [] },
     maxFiles: 5,
@@ -36,7 +37,7 @@ export function PhotoUpload({ files, onSelect }) {
         <strong>{files.length ? `${files.length} selected` : 'Drag photos here or click'}</strong>
         <small className="text-gray-500">Up to 5 JPEG, PNG or WebP, 5 MB each</small>
       </div>
-      {files.length > 0 && <p className="sell-photo-count">{files.length} of 5 added{files.length > 1 ? '. Click a photo to make it the cover.' : ''}</p>}
+      {files.length > 0 && <p className="sell-photo-count">{files.length} of 5 added{files.length > 1 ? '. Select the star to set the cover photo.' : ''}</p>}
       {files.length > 0 && (
         <div className="sell-thumbs" aria-label="Selected photos">
           {files.map((file, index) => (
@@ -47,6 +48,7 @@ export function PhotoUpload({ files, onSelect }) {
               first={index === 0}
               onMakeCover={() => onSelect([file, ...files.filter((item) => item !== file)])}
               onRemove={() => onSelect(files.filter((item) => item !== file))}
+              onPreview={onPreview}
             />
           ))}
           {files.length < 5 && (

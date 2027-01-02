@@ -80,3 +80,37 @@ test('AI service rejects malformed structured output instead of inventing a fall
     message: 'AI provider returned an invalid structured response; try again'
   });
 });
+
+test('AI provider HTTP errors expose safe setup hints without provider response bodies', async (t) => {
+  const previous = Object.fromEntries(configNames.map((name) => [name, process.env[name]]));
+  const originalFetch = global.fetch;
+  t.after(() => {
+    configNames.forEach((name) => {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    });
+    global.fetch = originalFetch;
+  });
+  process.env.AI_BASE_URL = 'https://models.example/v1';
+  process.env.AI_API_KEY = 'test-secret';
+  process.env.AI_CHAT_MODEL = 'chat-model';
+  process.env.AI_TIMEOUT_MS = '20000';
+
+  global.fetch = async () => new Response(JSON.stringify({ error: { message: 'private provider detail' } }), { status: 401 });
+  await assert.rejects(createCompletion({ system: 'system', user: 'user' }), {
+    statusCode: 502,
+    message: 'AI provider rejected the configured credentials or model access (HTTP 401)'
+  });
+
+  global.fetch = async () => new Response(JSON.stringify({ error: { message: 'private provider detail' } }), { status: 404 });
+  await assert.rejects(createCompletion({ system: 'system', user: 'user' }), {
+    statusCode: 502,
+    message: 'AI provider endpoint or configured model was not found (HTTP 404)'
+  });
+
+  global.fetch = async () => new Response(JSON.stringify({ error: { message: 'private provider detail' } }), { status: 429 });
+  await assert.rejects(createCompletion({ system: 'system', user: 'user' }), {
+    statusCode: 503,
+    message: 'AI provider rate limit reached; try again shortly'
+  });
+});

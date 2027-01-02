@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Heart, MapPin, MessageCircle, Share2, ShieldCheck, Star } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { Button, Feedback, PageState, Textarea } from '../components/ui';
 import MarketplaceProductImage from '../components/MarketplaceProductImage';
+import ImageLightbox from './Sell-tailwind/pages/Sell/ImageLightbox';
 
 const emptyListing = { id: null, product: null, error: '' };
 
@@ -21,12 +22,16 @@ export default function ProductDetails() {
   const [transaction, setTransaction] = useState(null);
   const [transactionPending, setTransactionPending] = useState(false);
   const [sellerFeedback, setSellerFeedback] = useState({ rating: 0, reviewCount: 0, reviews: [], error: '' });
+  const [imagePreview, setImagePreview] = useState('');
   const [reviewForm, setReviewForm] = useState({ rating: '5', comment: '' });
   const [reviewPending, setReviewPending] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
+  const userId = user?.id ?? user?._id;
   const loading = listing.id !== id;
   const product = loading ? null : listing.product;
+  const isSeller = Boolean(product && userId && String(product.seller?._id) === String(userId));
+  const closeImagePreview = useCallback(() => setImagePreview(''), []);
 
   useEffect(() => {
     let current = true;
@@ -35,6 +40,7 @@ export default function ProductDetails() {
         if (current) {
           setTransaction(null);
           setActiveImage(0);
+          setImagePreview('');
           setListing({ id, product: data.data.product, error: '' });
           const sellerId = data.data.product.seller?._id;
           if (sellerId) {
@@ -51,14 +57,14 @@ export default function ProductDetails() {
                 if (current) setSellerFeedback((state) => ({ ...state, error: error.message || 'Unable to load seller reviews.' }));
               });
           }
-          if (user?.id) {
+          if (userId) {
             api.post(`/recently-viewed/${id}`).catch((error) => {
               console.error('[marketplace] Could not record recent view', error.message);
             });
             api.get('/transactions').then(({ data: transactionData }) => {
               if (!current) return;
               const ownTransaction = transactionData.data.transactions.find((item) =>
-                item.product?._id === id && item.buyer?._id === user.id);
+                item.product?._id === id && item.buyer?._id === userId);
               if (ownTransaction) setTransaction(ownTransaction);
             }).catch((error) => {
               console.error('[marketplace] Could not load transaction for listing', error.message);
@@ -68,9 +74,10 @@ export default function ProductDetails() {
       })
       .catch((error) => { if (current) setListing({ id, product: null, error: error.message || 'Unable to load this listing.' }); });
     return () => { current = false; };
-  }, [id, user?.id]);
+  }, [id, userId]);
 
   const contact = async () => {
+    if (isSeller) return;
     if (!user) return navigate('/login', { state: { from: `/product/${id}` } });
     setActionError('');
     try {
@@ -82,6 +89,7 @@ export default function ProductDetails() {
   };
 
   const save = async () => {
+    if (isSeller) return;
     if (!user) return navigate('/login', { state: { from: `/product/${id}` } });
     setActionError('');
     setNotice('');
@@ -129,7 +137,7 @@ export default function ProductDetails() {
 
   const beginPurchase = async () => {
     if (!user) return navigate('/login', { state: { from: `/product/${id}` } });
-    if (!selectedPaymentOption) return;
+    if (isSeller || !selectedPaymentOption) return;
     setActionError('');
     setNotice('');
     setTransactionPending(true);
@@ -179,34 +187,43 @@ export default function ProductDetails() {
   const images = Array.isArray(product.images) ? product.images.filter((image) => typeof image === 'string' && image) : [];
   const paymentOptions = product.seller?.availablePaymentMethods || [];
   const selectedPaymentOption = paymentOptions.find((option) => option.key === selectedPaymentMethod) || paymentOptions[0];
-  const isSeller = Boolean(user && product.seller?._id === user.id);
+  const mainImage = images[activeImage] || images[0];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,.8fr)]">
-        <section className="min-w-0">
-          <div className={`grid gap-3 ${images.length > 1 ? 'sm:grid-cols-[76px_minmax(0,1fr)]' : ''}`}>
+    <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:py-10">
+      <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-14">
+        <section className="min-w-0" aria-label="Product images">
+          <div className={`grid gap-3 ${images.length > 1 ? 'sm:grid-cols-[64px_minmax(0,1fr)]' : ''}`}>
             {images.length > 1 && <div className="order-2 flex gap-2 overflow-auto sm:order-1 sm:flex-col">
-              {images.map((image, index) => <button type="button" key={`${image}-${index}`} aria-label={`Show image ${index + 1}`} aria-pressed={activeImage === index} className={`size-16 shrink-0 overflow-hidden rounded-xl border-2 ${activeImage === index ? 'border-brand' : 'border-line'}`} onClick={() => setActiveImage(index)}><img className="size-full object-cover" src={image} alt=""/></button>)}
+              {images.map((image, index) => <button type="button" key={`${image}-${index}`} aria-label={`View image ${index + 1} full size`} aria-pressed={activeImage === index} className={`size-16 shrink-0 overflow-hidden rounded-xl border-2 ${activeImage === index ? 'border-brand' : 'border-line'}`} onClick={() => { setActiveImage(index); setImagePreview(image); }}><img className="size-full object-cover" src={image} alt=""/></button>)}
             </div>}
-            <div className={`${images.length > 1 ? 'order-1 sm:order-2' : ''} aspect-[4/3] overflow-hidden rounded-2xl bg-brand-soft`}><MarketplaceProductImage product={product} imageUrl={images[activeImage] || images[0]} className="group"/></div>
-          </div>
-          <div className="mt-7">
-            <span className="text-sm font-semibold text-brand">{product.category}</span>
-            <h1 className="mt-2 text-3xl font-bold sm:text-4xl">{product.title}</h1>
-            <strong className="mt-3 block text-3xl font-bold text-brand">₹{Number(product.price).toLocaleString('en-IN')}</strong>
-            <div className="mt-4 flex flex-wrap gap-2 text-sm text-muted"><span className="rounded-full bg-brand-soft px-3 py-1.5">{product.condition}</span><span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5"><MapPin size={15}/>{product.location}</span></div>
-            <h2 className="mt-8 text-xl font-semibold">Description</h2>
-            <p className="mt-2 whitespace-pre-wrap leading-relaxed text-muted">{product.description}</p>
+            <div className={`${images.length > 1 ? 'order-1 sm:order-2' : ''} aspect-square overflow-hidden rounded-xl border border-line bg-[#fafafa]`}>
+              {mainImage
+                ? <button type="button" className="group size-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-brand" onClick={() => setImagePreview(mainImage)} aria-label={`View full-size image ${activeImage + 1}`}><MarketplaceProductImage product={product} imageUrl={mainImage} className="group"/></button>
+                : <MarketplaceProductImage product={product} className="group"/>}
+            </div>
           </div>
         </section>
 
-        <aside className="h-fit rounded-2xl border border-line bg-white p-5 shadow-sm lg:sticky lg:top-24">
-          <section className="mb-6 border-b border-line pb-6">
-            <h2 className="text-lg font-semibold">Buy / Contact Seller</h2>
-            <strong className="mt-2 block text-2xl text-brand">₹{Number(product.price).toLocaleString('en-IN')}</strong>
-            {isSeller ? <p className="mt-3 text-sm text-muted">You cannot start a transaction for your own listing.</p>
-              : product.status !== 'active' ? <p className="mt-3 text-sm text-muted">This listing is not available for purchase.</p>
+        <section className="min-w-0" aria-label="Product details">
+          <span className="text-xs font-semibold uppercase tracking-[.12em] text-muted">{product.category}</span>
+          <h1 className="mt-2 text-2xl font-bold leading-tight text-ink sm:text-3xl">{product.title}</h1>
+          <strong className="mt-4 block text-3xl font-semibold text-ink">₹{Number(product.price).toLocaleString('en-IN')}</strong>
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+            <span>{product.condition}</span>
+            <span className="inline-flex items-center gap-1"><MapPin size={15}/>{product.location}</span>
+            <span className={product.status === 'active' ? 'text-emerald-700' : 'text-muted'}>{product.status === 'active' ? 'Available' : 'Unavailable'}</span>
+          </div>
+
+          {isSeller
+            ? <section className="mt-6 border-y border-line py-5">
+              <h2 className="text-base font-semibold">Your listing</h2>
+              <p className="mt-1 text-sm text-muted">Purchase options are hidden for your own listing.</p>
+              <Link className="mt-2 inline-block text-sm font-semibold text-brand hover:underline" to="/my-listings">Manage your listings</Link>
+            </section>
+            : <section className="mt-6 border-y border-line py-5">
+            <h2 className="text-base font-semibold">Purchase options</h2>
+            {product.status !== 'active' ? <p className="mt-3 text-sm text-muted">This listing is not available for purchase.</p>
                 : transaction ? <div className="mt-4 rounded-xl bg-brand-soft p-4">
                   <strong className="block">Transaction {transaction.status}</strong>
                   <p className="mt-1 text-sm">{transaction.paymentMethod === 'upi' ? 'UPI Payment' : 'Cash on Pickup'} · ₹{Number(transaction.amount).toLocaleString('en-IN')}</p>
@@ -217,40 +234,49 @@ export default function ProductDetails() {
                 : paymentOptions.length ? <div className="mt-4">
                   <p className="text-sm font-medium">Available payment methods</p>
                   <div className="mt-2 grid gap-2">
-                    {paymentOptions.map((option) => <label key={option.key} className="flex items-center gap-2 rounded-xl border border-line p-3 text-sm">
+                    {paymentOptions.map((option) => <label key={option.key} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line p-3 text-sm transition-colors hover:bg-canvas">
                       <input type="radio" name="payment-method" value={option.key} checked={selectedPaymentOption?.key === option.key} onChange={() => setSelectedPaymentMethod(option.key)}/>
                       {option.label}
                     </label>)}
                   </div>
-                  {selectedPaymentOption?.key === 'upi' && <p className="mt-3 break-all rounded-lg bg-canvas p-3 text-sm"><strong>Seller UPI ID:</strong> {product.seller.upiId}</p>}
+                  {selectedPaymentOption?.key === 'upi' && <p className="mt-3 break-all rounded-lg bg-canvas p-3 text-sm"><strong>Seller UPI ID:</strong> {product.seller?.upiId}</p>}
                   <p className="mt-3 text-sm text-muted">{selectedPaymentOption?.instructions}</p>
                   <Button className="mt-4 w-full" disabled={transactionPending || !selectedPaymentOption} onClick={beginPurchase}>
                     {transactionPending ? 'Starting…' : `Buy with ${selectedPaymentOption?.label || 'selected method'}`}
                   </Button>
                 </div> : <p className="mt-3 text-sm text-muted">The seller has not enabled a payment method. Contact them to arrange a purchase.</p>}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {!isSeller && <Button variant="secondary" className="w-full" onClick={contact}><MessageCircle size={17}/>Contact seller</Button>}
+              {!isSeller && <Button variant="secondary" className="w-full" onClick={save}><Heart size={17}/>Wishlist</Button>}
+            </div>
+          </section>}
+
+          <section className="mt-6">
+            <h2 className="text-base font-semibold">Description</h2>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">{product.description}</p>
           </section>
-          <h2 className="text-lg font-semibold">Seller details</h2>
-          <div className="my-5 flex items-center gap-3">
-            {product.seller?.profileImage
-              ? <img className="size-12 rounded-full object-cover" src={product.seller.profileImage} alt=""/>
-              : <span className="grid size-12 place-items-center rounded-full bg-brand-soft font-bold text-brand">{product.seller?.name?.[0] || 'S'}</span>}
-            <div><strong className="block">{product.seller?.name || 'Campus member'}</strong><span className="text-sm text-muted">{product.seller?.college}</span></div>
-          </div>
-          <p className="mb-4 flex items-center gap-2 text-sm" aria-label={`${sellerFeedback.rating.toFixed(1)} out of 5 stars from ${sellerFeedback.reviewCount} reviews`}>
-            <Star size={16} className="fill-amber-400 text-amber-400"/>
-            <strong>{sellerFeedback.rating ? sellerFeedback.rating.toFixed(1) : 'New seller'}</strong>
-            <span className="text-muted">({sellerFeedback.reviewCount} reviews)</span>
-          </p>
-          <p className="mb-4 flex items-center gap-2 text-sm font-medium text-brand"><ShieldCheck size={17}/>Campus community member</p>
-          <div className="grid gap-2">
-            <Button className="w-full" onClick={contact}><MessageCircle size={18}/>Contact seller</Button>
-            <Button variant="secondary" className="w-full" onClick={save}><Heart size={18}/>Add to wishlist</Button>
-            <Button variant="subtle" className="w-full" onClick={share}><Share2 size={17}/>Share listing</Button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-3">
+
+          <section className="mt-7 border-t border-line pt-5">
+            <h2 className="text-base font-semibold">Seller details</h2>
+            <div className="my-4 flex items-center gap-3">
+              {product.seller?.profileImage
+                ? <img className="size-11 rounded-full object-cover" src={product.seller.profileImage} alt=""/>
+                : <span className="grid size-11 place-items-center rounded-full bg-brand-soft font-bold text-brand">{product.seller?.name?.[0] || 'S'}</span>}
+              <div><strong className="block">{product.seller?.name || 'Campus member'}</strong><span className="text-sm text-muted">{product.seller?.college}</span></div>
+            </div>
+            <p className="mb-3 flex items-center gap-2 text-sm" aria-label={`${sellerFeedback.rating.toFixed(1)} out of 5 stars from ${sellerFeedback.reviewCount} reviews`}>
+              <Star size={16} className="fill-amber-400 text-amber-400"/>
+              <strong>{sellerFeedback.rating ? sellerFeedback.rating.toFixed(1) : 'New seller'}</strong>
+              <span className="text-muted">({sellerFeedback.reviewCount} reviews)</span>
+            </p>
+            <p className="mb-3 flex items-center gap-2 text-sm font-medium text-brand"><ShieldCheck size={17}/>Campus community member</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="subtle" className="px-0 text-sm text-muted hover:text-ink" onClick={share}><Share2 size={16}/>Share listing</Button>
             <Button variant="subtle" className="px-0 text-sm underline" onClick={() => { setReportTarget('product'); setReportOpen(true); }}>Report listing</Button>
             {!isSeller && <Button variant="subtle" className="px-0 text-sm underline" onClick={() => { setReportTarget('user'); setReportOpen(true); }}>Report seller</Button>}
-          </div>
+            </div>
+          </section>
+
           {user && transaction?.status === 'Paid' && !sellerFeedback.reviews.some((review) => review.transaction === transaction._id) && <form className="mt-6 grid gap-3 border-t border-line pt-5" onSubmit={submitReview}>
             <h3 className="font-semibold">Rate this seller</h3>
             <label className="grid gap-1 text-sm font-medium">Rating
@@ -265,7 +291,7 @@ export default function ProductDetails() {
             <h3 id="seller-reviews-heading" className="font-semibold">Buyer feedback</h3>
             {sellerFeedback.error ? <p className="mt-2 text-sm text-muted">{sellerFeedback.error}</p>
               : sellerFeedback.reviews.length ? <ul className="mt-3 grid gap-3">
-                {sellerFeedback.reviews.slice(0, 3).map((review) => <li key={review._id} className="rounded-xl bg-canvas p-3">
+                {sellerFeedback.reviews.slice(0, 3).map((review) => <li key={review._id} className="rounded-lg border border-line p-3">
                   <div className="flex items-center justify-between gap-2"><strong className="text-sm">{review.buyer?.name || 'Campus buyer'}</strong><span className="inline-flex items-center gap-1 text-sm"><Star size={14} className="fill-amber-400 text-amber-400"/>{review.rating}/5</span></div>
                   {review.product?.title && <p className="mt-1 text-xs text-muted">Purchase: {review.product.title}</p>}
                   {review.comment && <p className="mt-2 text-sm text-muted">{review.comment}</p>}
@@ -273,7 +299,7 @@ export default function ProductDetails() {
               </ul>
                 : <p className="mt-2 text-sm text-muted">No buyer reviews yet.</p>}
           </section>
-        </aside>
+        </section>
       </div>
 
       {actionError && <div className="mt-5"><Feedback>{actionError}</Feedback></div>}
@@ -289,6 +315,7 @@ export default function ProductDetails() {
           <Button type="submit" disabled={reporting} className="mt-5 w-full">{reporting ? 'Submitting…' : 'Submit report'}</Button>
         </form>
       </div>}
+      {imagePreview && <ImageLightbox src={imagePreview} alt={`${product.title} full-size image`} onClose={closeImagePreview}/>}
     </div>
   );
 }

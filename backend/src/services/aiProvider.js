@@ -29,6 +29,22 @@ const providerConfig = (modelVariable = 'AI_CHAT_MODEL') => {
   };
 };
 
+const providerResponseError = (status) => {
+  if (status === 429) {
+    return Object.assign(new Error('AI provider rate limit reached; try again shortly'), { statusCode: 503 });
+  }
+  if (status === 401 || status === 403) {
+    return Object.assign(new Error(`AI provider rejected the configured credentials or model access (HTTP ${status})`), { statusCode: 502 });
+  }
+  if (status === 404) {
+    return Object.assign(new Error('AI provider endpoint or configured model was not found (HTTP 404)'), { statusCode: 502 });
+  }
+  if (status === 400 || status === 422) {
+    return Object.assign(new Error(`AI provider rejected the request or configured model (HTTP ${status})`), { statusCode: 502 });
+  }
+  return Object.assign(new Error(`AI provider request failed (HTTP ${status})`), { statusCode: 502 });
+};
+
 const createCompletion = async ({ system, user, maxTokens = 500 }) => {
   const config = providerConfig();
   let response;
@@ -56,10 +72,7 @@ const createCompletion = async ({ system, user, maxTokens = 500 }) => {
   }
 
   if (!response.ok) {
-    throw Object.assign(
-      new Error(response.status === 429 ? 'AI provider rate limit reached; try again shortly' : 'AI provider request failed'),
-      { statusCode: response.status === 429 ? 503 : 502 }
-    );
+    throw providerResponseError(response.status);
   }
 
   let result;
@@ -112,9 +125,7 @@ const createEmbeddings = async (texts) => {
     });
   }
   if (!response.ok) {
-    throw Object.assign(new Error(response.status === 429 ? 'AI provider rate limit reached; try again shortly' : 'AI provider request failed'), {
-      statusCode: response.status === 429 ? 503 : 502
-    });
+    throw providerResponseError(response.status);
   }
   let result;
   try {

@@ -30,16 +30,19 @@ export default function ProductCard({ product, saved = false, onWishChange }) {
     }
   };
   return (
-    <article className="relative overflow-hidden rounded-2xl border border-line bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-      <Link to={`/product/${product._id}`} className="group relative block aspect-[4/3] overflow-hidden bg-brand-soft">
+    <article className="group relative min-w-0">
+      <Link to={`/product/${product._id}`} className="group relative block aspect-[4/3] overflow-hidden rounded-[22px] bg-[#f5f5f5]">
         <MarketplaceProductImage product={product}/>
-        <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-ink">{product.condition}</span>
+        <span className="absolute left-3 top-3 max-w-[75%] truncate rounded-full bg-white/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted shadow-sm">{product.category}</span>
       </Link>
-      <button disabled={saving} aria-pressed={isSaved} className={`absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-white shadow-sm transition hover:text-brand disabled:opacity-60 ${isSaved ? 'text-brand' : 'text-muted'}`} onClick={toggleWish} aria-label={isSaved ? 'Remove from wishlist' : 'Save listing'}><Heart size={18} fill={isSaved ? 'currentColor' : 'none'}/></button>
-      <div className="p-4">
+      <button disabled={saving} aria-pressed={isSaved} className={`absolute right-3 top-3 grid size-9 place-items-center rounded-full bg-white/95 shadow-sm transition hover:text-brand disabled:opacity-60 ${isSaved ? 'text-brand' : 'text-muted'}`} onClick={toggleWish} aria-label={isSaved ? 'Remove from wishlist' : 'Save listing'}><Heart size={17} fill={isSaved ? 'currentColor' : 'none'}/></button>
+      <div className="pt-3">
         <Link className="font-semibold text-ink hover:text-brand" to={`/product/${product._id}`}><h3 className="truncate">{product.title}</h3></Link>
-        <div className="mt-2 flex justify-between gap-2 text-xs text-muted"><span className="truncate">{product.category}</span><span className="truncate">{product.location}</span></div>
-        <strong className="mt-3 block text-lg text-brand">₹{Number(product.price).toLocaleString('en-IN')}</strong>
+        <p className="mt-1 line-clamp-2 min-h-10 text-sm leading-5 text-muted">{product.description || `${product.condition}${product.location ? ` · ${product.location}` : ''}`}</p>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <strong className="text-base font-semibold text-ink">₹{Number(product.price).toLocaleString('en-IN')}</strong>
+          <span className="truncate text-xs text-muted">{product.location}</span>
+        </div>
         {error && <Feedback className="mt-3">{error}</Feedback>}
       </div>
     </article>

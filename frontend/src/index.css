@@ -55,3 +55,19 @@
     max-width: 100%;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@layer utilities {
+  main .mx-auto[class~="max-w-4xl"],
+  main .mx-auto[class~="max-w-5xl"],
+  main .mx-auto[class~="max-w-6xl"],
+  main .mx-auto[class~="max-w-7xl"] {
+    width: 100%;
+    max-width: none;
+  }
+}
