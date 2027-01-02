@@ -5,7 +5,7 @@ import { Button, Feedback } from './ui';
 
 export default function MarketplaceAssistant() {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState([{ role: 'assistant', content: 'Ask me about finding items and using Campus Cart.' }]);
+  const [messages, setMessages] = useState([{ role: 'assistant', content: 'Ask about finding items or using Campus Cart. Replies use local help and listing data.' }]);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');

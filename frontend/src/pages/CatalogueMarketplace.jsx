@@ -152,7 +152,7 @@ export default function CatalogueMarketplace() {
           </div>
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" className="accent-brand" checked={params.get('semantic') === '1'} disabled={!searchValue} onChange={(event) => setFilter('semantic', event.target.checked ? '1' : '')}/>
-            Semantic search with AI
+            Search by relevance (local)
           </label>
           <Select label="Sort by" value={params.get('sort') || (searchValue ? 'relevance' : 'newest')} onChange={(event) => setFilter('sort', event.target.value)}>
             <option value="newest">Recently added</option>
@@ -182,7 +182,7 @@ export default function CatalogueMarketplace() {
 
           {user && <section className="mt-12 border-t border-line pt-8" aria-labelledby="catalogue-recommendations-heading">
             <div className="mb-4">
-              <h2 id="catalogue-recommendations-heading" className="text-xl font-bold">AI catalogue recommendations</h2>
+              <h2 id="catalogue-recommendations-heading" className="text-xl font-bold">Catalogue recommendations</h2>
               <p className="mt-1 text-sm text-muted">Ranked from imported catalogue records and your marketplace category interests. These are demo products, not purchasable listings.</p>
             </div>
             {!recommended || recommendations.userId !== userId ? <PageState loading title="Finding catalogue recommendations" className="min-h-32"/>

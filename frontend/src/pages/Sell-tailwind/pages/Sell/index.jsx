@@ -49,7 +49,7 @@ export default function Sell({ edit = false }) {
                 <textarea rows="2" maxLength="2000" placeholder="Include condition, usage and any useful details" required {...bind('description')} />
               </label>
               <button type="button" disabled={Boolean(aiTask)} onClick={generateDescription}>
-                {aiTask === 'description' ? 'Writing…' : 'Generate with AI'}
+                {aiTask === 'description' ? 'Creating…' : 'Create description'}
               </button>
             </div>
 
@@ -60,9 +60,11 @@ export default function Sell({ edit = false }) {
                   <input type="number" min="0" placeholder="0" required {...bind('price')} />
                 </label>
                 <button type="button" disabled={Boolean(aiTask)} onClick={suggestPrice}>
-                  {aiTask === 'price' ? 'Checking…' : 'Suggest with AI'}
+                  {aiTask === 'price' ? 'Checking…' : 'Estimate from listings'}
                 </button>
-                {priceSuggestion && <p className="price-suggestion" role="status">Suggested ₹{Number(priceSuggestion.suggestedPrice).toLocaleString('en-IN')} · range ₹{Number(priceSuggestion.minPrice).toLocaleString('en-IN')}–₹{Number(priceSuggestion.maxPrice).toLocaleString('en-IN')}. {priceSuggestion.reason}</p>}
+                {priceSuggestion && <p className="price-suggestion" role="status">{Number.isFinite(priceSuggestion.suggestedPrice)
+                  ? `Estimate ₹${Number(priceSuggestion.suggestedPrice).toLocaleString('en-IN')} · range ₹${Number(priceSuggestion.minPrice).toLocaleString('en-IN')}–₹${Number(priceSuggestion.maxPrice).toLocaleString('en-IN')}. `
+                  : ''}{priceSuggestion.reason}</p>}
               </div>
               <label className="sell-field">
                 <span>Category</span>

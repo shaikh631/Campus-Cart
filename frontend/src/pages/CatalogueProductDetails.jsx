@@ -105,7 +105,7 @@ export default function CatalogueProductDetails() {
       </div>
 
       <section className="mt-12 border-t border-line pt-8" aria-labelledby="similar-catalogue-heading">
-        <h2 id="similar-catalogue-heading" className="text-xl font-bold">AI-suggested similar catalogue products</h2>
+        <h2 id="similar-catalogue-heading" className="text-xl font-bold">Similar catalogue products</h2>
         {similar.productId !== product._id || similar.loading ? <PageState loading title="Finding similar products" className="mt-4 min-h-32"/>
           : similar.error ? <p role="status" className="mt-4 text-sm text-muted">{similar.error}</p>
             : similar.products.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">{similar.products.map((item) => <CatalogueProductCard key={item._id} product={item}/>)}</div>

@@ -12,10 +12,8 @@ const User = require('../src/models/User');
 const Wishlist = require('../src/models/Wishlist');
 const aiRoutes = require('../src/routes/aiRoutes');
 
-test('AI routes authenticate seller tools and semantically rerank real listing candidates', async (t) => {
+test('no-cost assistance authenticates seller tools and returns local marketplace results', async (t) => {
   process.env.JWT_SECRET = 'ai-route-test-secret';
-  const configNames = ['AI_BASE_URL', 'AI_API_KEY', 'AI_CHAT_MODEL', 'AI_EMBEDDING_MODEL', 'AI_TIMEOUT_MS'];
-  const previous = Object.fromEntries(configNames.map((name) => [name, process.env[name]]));
   const originalFetch = global.fetch;
   const originalFind = Product.find;
   const originalCatalogueFind = CatalogueProduct.find;
@@ -23,10 +21,6 @@ test('AI routes authenticate seller tools and semantically rerank real listing c
   const originalWishlistFindOne = Wishlist.findOne;
   const originalUserFindById = User.findById;
   t.after(() => {
-    configNames.forEach((name) => {
-      if (previous[name] === undefined) delete process.env[name];
-      else process.env[name] = previous[name];
-    });
     global.fetch = originalFetch;
     Product.find = originalFind;
     CatalogueProduct.find = originalCatalogueFind;
@@ -35,11 +29,6 @@ test('AI routes authenticate seller tools and semantically rerank real listing c
     User.findById = originalUserFindById;
   });
 
-  process.env.AI_BASE_URL = 'https://models.example/v1';
-  process.env.AI_API_KEY = 'test-secret';
-  process.env.AI_CHAT_MODEL = 'chat-model';
-  process.env.AI_EMBEDDING_MODEL = 'embedding-model';
-  process.env.AI_TIMEOUT_MS = '20000';
   const userId = new mongoose.Types.ObjectId();
   User.findById = async (id) => ({ _id: id, isSuspended: false, college: 'Test College' });
   const candidates = [
@@ -51,27 +40,12 @@ test('AI routes authenticate seller tools and semantically rerank real listing c
     sort() { return this; },
     limit: async () => candidates
   });
+  const searchProductFind = Product.find;
   const requests = [];
   global.fetch = async (url, options) => {
     if (url.startsWith('http://127.0.0.1')) return originalFetch(url, options);
     requests.push({ url, options });
-    if (url.endsWith('/embeddings')) {
-      return new Response(JSON.stringify({
-        data: [
-          { index: 0, embedding: [1, 0] },
-          { index: 1, embedding: [0, 1] },
-          { index: 2, embedding: [1, 0] }
-        ]
-      }), { status: 200 });
-    }
-    const body = JSON.parse(options.body);
-    const userContent = body.messages[1].content;
-    const content = userContent.includes('"query"')
-      ? '{"keywords":["wireless music"]}'
-      : userContent.includes('"interestCategories"')
-        ? `{"productIds":["${catalogueCandidates[0]._id}"]}`
-        : 'Draft listing copy from the configured model.';
-    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+    throw new Error('No-cost assistance must not make external provider requests');
   };
 
   const app = express();
@@ -102,7 +76,50 @@ test('AI routes authenticate seller tools and semantically rerank real listing c
     body: JSON.stringify({ title: 'Physics book', category: 'Books', condition: 'Good', price: 300 })
   });
   assert.equal(descriptionResponse.status, 200);
-  assert.equal((await descriptionResponse.json()).data.description, 'Draft listing copy from the configured model.');
+  assert.equal((await descriptionResponse.json()).data.description, 'Physics book in good condition. Category: Books. Asking price: ₹300.');
+
+  Product.find = () => ({
+    sort() { return this; },
+    limit() { return this; },
+    select() { return this; },
+    lean: async () => [{ title: 'Physics textbook', price: 280, condition: 'Good' }]
+  });
+  const priceResponse = await fetch(`${url}/listing/price-suggestion`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: `token=${jwt.sign({ id: userId.toString() }, process.env.JWT_SECRET)}`
+    },
+    body: JSON.stringify({ title: 'Physics textbook', category: 'Books', condition: 'Good' })
+  });
+  assert.equal(priceResponse.status, 200);
+  const priceSuggestion = (await priceResponse.json()).data;
+  assert.equal(priceSuggestion.suggestedPrice, 280);
+  assert.equal(priceSuggestion.minPrice, 252);
+  assert.equal(priceSuggestion.maxPrice, 308);
+  assert.equal(priceSuggestion.comparableCount, 1);
+  assert.match(priceSuggestion.reason, /Local estimate from the median/);
+
+  Product.find = () => ({
+    sort() { return this; },
+    limit() { return this; },
+    select() { return this; },
+    lean: async () => []
+  });
+  const noPriceResponse = await fetch(`${url}/listing/price-suggestion`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: `token=${jwt.sign({ id: userId.toString() }, process.env.JWT_SECRET)}`
+    },
+    body: JSON.stringify({ title: 'Physics textbook', category: 'Books', condition: 'Good' })
+  });
+  assert.equal(noPriceResponse.status, 200);
+  const noPriceSuggestion = (await noPriceResponse.json()).data;
+  assert.equal(noPriceSuggestion.suggestedPrice, null);
+  assert.equal(noPriceSuggestion.comparableCount, 0);
+  assert.match(noPriceSuggestion.reason, /not enough data/i);
+  Product.find = searchProductFind;
 
   const searchResponse = await fetch(`${url}/search`, {
     method: 'POST',
@@ -111,8 +128,8 @@ test('AI routes authenticate seller tools and semantically rerank real listing c
   });
   assert.equal(searchResponse.status, 200);
   const searchResult = await searchResponse.json();
-  assert.deepEqual(searchResult.data.items.map((item) => item._id), [candidates[1]._id.toString(), candidates[0]._id.toString()]);
-  assert.equal(requests.filter((request) => request.url.endsWith('/embeddings')).length, 1);
+  assert.deepEqual(searchResult.data.items.map((item) => item._id), [candidates[0]._id.toString(), candidates[1]._id.toString()]);
+  assert.deepEqual(searchResult.data.expandedTerms, ['music player']);
 
   const catalogueCandidates = [
     { _id: new mongoose.Types.ObjectId(), productSource: 'HUGGINGFACE', isDemoProduct: true, name: 'Portable speaker', description: 'Wireless audio', category: 'Electronics & Accessories', brand: 'Aptdot', productType: 'Audio', tags: ['bluetooth'], price: '89.99', currency: 'USD' },
@@ -140,7 +157,7 @@ test('AI routes authenticate seller tools and semantically rerank real listing c
   });
   assert.equal(catalogueResponse.status, 200);
   const catalogueResult = await catalogueResponse.json();
-  assert.deepEqual(catalogueResult.data.items.map((item) => item._id), [catalogueCandidates[1]._id.toString(), catalogueCandidates[0]._id.toString()]);
+  assert.deepEqual(catalogueResult.data.items.map((item) => item._id), catalogueCandidates.map((item) => item._id.toString()));
   assert.equal(catalogueQuery.productSource, 'HUGGINGFACE');
   assert.equal(catalogueQuery.isDemoProduct, true);
 
@@ -159,4 +176,23 @@ test('AI routes authenticate seller tools and semantically rerank real listing c
   assert.equal(recommendations.data.products[0]._id, catalogueCandidates[0]._id.toString());
   assert.equal(recommendations.data.products[0].isDemoProduct, true);
   assert.equal(catalogueQuery.productSource, 'HUGGINGFACE');
+  assert.deepEqual(requests, []);
+
+  Product.find = () => ({
+    sort() { return this; },
+    limit() { return this; },
+    select() { return this; },
+    lean: async () => [{ title: 'Physics textbook', category: 'Books', price: 280 }]
+  });
+  const chatResponse = await fetch(`${url}/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: `token=${jwt.sign({ id: userId.toString() }, process.env.JWT_SECRET)}`
+    },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'How do I buy this?' }] })
+  });
+  assert.equal(chatResponse.status, 200);
+  assert.match((await chatResponse.json()).data.answer, /purchase request/i);
+  assert.deepEqual(requests, []);
 });

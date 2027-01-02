@@ -20,7 +20,7 @@ describe('marketplace assistant', () => {
     vi.clearAllMocks();
   });
 
-  it('sends a question to the configured AI endpoint and renders its response', async () => {
+  it('sends a question to local help and renders its response', async () => {
     const user = userEvent.setup();
     render(<MarketplaceAssistant/>);
 
@@ -30,7 +30,7 @@ describe('marketplace assistant', () => {
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/ai/chat', {
       messages: [
-        { role: 'assistant', content: 'Ask me about finding items and using Campus Cart.' },
+        { role: 'assistant', content: 'Ask about finding items or using Campus Cart. Replies use local help and listing data.' },
         { role: 'user', content: 'How do I find books?' }
       ]
     }));

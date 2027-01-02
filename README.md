@@ -20,7 +20,7 @@ Campus Cart is a full-stack college marketplace for buying, selling and exchangi
 - Reporting and role-based admin tools
 - Responsive desktop, tablet and mobile layouts
 
-Optional AI features include provider-backed listing description drafts and price estimates, AI-ranked recommendations, embedding-reranked semantic search and a campus marketplace chat assistant. They use a configured OpenAI-compatible chat-completions and embeddings API. If provider configuration is absent or invalid, AI requests return an explicit service error; the app does not return fabricated AI results.
+Campus Cart's listing assistance, relevance search, recommendations and marketplace help use local rules and marketplace data. These features do not call a paid AI provider.
 
 ## Stack
 
@@ -97,7 +97,7 @@ Set `MONGODB_URI`, `JWT_SECRET`, approved college domain, and Cloudinary values 
 
 ## Environment variables
 
-Backend: `PORT`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `CLIENT_URL`, `FRONTEND_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `AI_BASE_URL`, `AI_API_KEY`, `AI_CHAT_MODEL`, `AI_EMBEDDING_MODEL`, `AI_TIMEOUT_MS`, `HUGGINGFACE_DATASET_REVISION`, `APPROVED_COLLEGE_EMAIL_DOMAIN`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `NODE_ENV`.
+Backend: `PORT`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `CLIENT_URL`, `FRONTEND_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `HUGGINGFACE_DATASET_REVISION`, `APPROVED_COLLEGE_EMAIL_DOMAIN`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `NODE_ENV`.
 
 Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 
@@ -195,13 +195,12 @@ Chat uses a short-lived JWT from `GET /api/v1/auth/socket-token` for the Socket.
 - Signed-in listing views are persisted per user and kept to the latest 30 records; the marketplace displays currently active listings from the latest 12.
 - Message and purchase-request notifications are persisted for 90 days, delivered over the authenticated user's Socket.IO room when connected, and available through the notifications API/UI.
 
-## Optional AI provider
+## No-cost local assistance
 
-- Set `AI_BASE_URL` to the provider API root (for example, the root ending in `/v1`), `AI_API_KEY`, and `AI_CHAT_MODEL`. `AI_EMBEDDING_MODEL` is additionally required for semantic search. `AI_TIMEOUT_MS` defaults to 20 seconds and accepts values from 1000 to 60000.
-- The provider must implement OpenAI-compatible `POST /chat/completions` and, for semantic search, `POST /embeddings`. Production provider URLs must use HTTPS. Never prefix these variables with `VITE_`; only the backend receives the API key.
-- AI routes are limited to 30 requests per client IP per 15 minutes. Provider/network errors and malformed model output are returned as errors, not success-shaped fallbacks.
-- Semantic search expands the user's query and uses embeddings to rerank up to 50 active full-text candidates. Recommendations use actual recent views, saved categories, active same-college listings, and model ranking. Price suggestions include real comparable listings when available and remain estimates, not market guarantees.
-- Listing titles/descriptions, search text, transaction-independent preference signals, and chatbot context are sent to the configured provider as needed. Review the provider's data retention and privacy terms before enabling AI in production.
+- Listing descriptions are factual templates built only from the seller's title, category, condition, price and optional location.
+- Price estimates use the median of up to 50 active listings from the same college, category and condition. When no comparable listings exist, the UI explains that there is not enough data instead of inventing a price. Estimates are guidance, not market guarantees.
+- Search uses the marketplace's local text index. Recommendations use viewed/saved categories, catalogue ratings and listing recency; the help assistant uses fixed guidance and active listing data.
+- These features do not send listing, search, chat or preference data to a paid AI provider. The old AI provider client is disabled even if legacy provider credentials remain in a local environment file.
 
 ## Hugging Face product catalogue
 

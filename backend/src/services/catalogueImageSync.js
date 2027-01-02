@@ -3,7 +3,6 @@ const CatalogueImport = require('../models/CatalogueImport');
 const CatalogueProduct = require('../models/CatalogueProduct');
 const cloudinary = require('../config/cloudinary');
 const { DATASET_ID } = require('./catalogueDataset');
-const { createEmbeddings } = require('./aiProvider');
 
 const SHOPIFY_DATASET_ID = 'Shopify/product-catalogue';
 const SHOPIFY_DATASET_REVISION = '002ca15536bb015ebc47b99cc2d716d7040bb09e';
@@ -12,9 +11,7 @@ const SEARCH_ENDPOINT = 'https://datasets-server.huggingface.co/search';
 const MAX_CANDIDATES = 20;
 const MAX_ATTEMPTS = 3;
 const MATCH_THRESHOLD = 0.76;
-const SEMANTIC_MATCH_THRESHOLD = 0.78;
 const MIN_TITLE_COVERAGE = 0.72;
-const MIN_SEMANTIC_TITLE_COVERAGE = 0.45;
 const MIN_MATCH_MARGIN = 0.08;
 const IMAGE_HOST = 'datasets-server.huggingface.co';
 const IMAGE_FOLDER = 'campus-cart/catalogue';
@@ -84,33 +81,6 @@ const overlapCoverage = (sourceTokens, candidateTokens) => {
   return matches / sourceTokens.size;
 };
 
-const textForEmbedding = (product) => [
-  product.name,
-  product.category,
-  product.brand,
-  product.description
-].filter(Boolean).join(' ').slice(0, 2000);
-
-const candidateTextForEmbedding = (candidate) => [
-  candidate.product_title,
-  candidate.ground_truth_category,
-  candidate.ground_truth_brand,
-  candidate.product_description
-].filter(Boolean).join(' ').slice(0, 2000);
-
-const cosineSimilarity = (left, right) => {
-  let dot = 0;
-  let leftMagnitude = 0;
-  let rightMagnitude = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    dot += left[index] * right[index];
-    leftMagnitude += left[index] ** 2;
-    rightMagnitude += right[index] ** 2;
-  }
-  if (!leftMagnitude || !rightMagnitude) return 0;
-  return Math.max(-1, Math.min(1, dot / (Math.sqrt(leftMagnitude) * Math.sqrt(rightMagnitude))));
-};
-
 const getCandidateImageUrl = (candidate) => {
   const source = candidate?.product_image;
   const imageUrl = typeof source === 'string' ? source : source?.src;
@@ -130,7 +100,7 @@ const candidateKey = (candidate) => {
   return imageUrl ? new URL(imageUrl).pathname : '';
 };
 
-const scoreCandidate = (product, candidate, semanticScore = null) => {
+const scoreCandidate = (product, candidate) => {
   if (!candidate?.product_title || !categoriesCompatible(product, candidate)) return null;
 
   const candidateContext = tokenize(`${candidate.product_title} ${candidate.product_description || ''}`);
@@ -148,65 +118,35 @@ const scoreCandidate = (product, candidate, semanticScore = null) => {
   const weightedScores = [{ score: titleCoverage, weight: 0.8 }];
   if (descriptionCoverage !== null) weightedScores.push({ score: descriptionCoverage, weight: 0.15 });
   if (brandScore !== null) weightedScores.push({ score: brandScore, weight: 0.05 });
-  const lexicalScore = weightedScores.reduce((total, item) => total + item.score * item.weight, 0)
+  const score = weightedScores.reduce((total, item) => total + item.score * item.weight, 0)
     / weightedScores.reduce((total, item) => total + item.weight, 0);
-  const score = semanticScore === null
-    ? lexicalScore
-    : ((Math.max(-1, Math.min(1, semanticScore)) + 1) / 2) * 0.65 + lexicalScore * 0.35;
 
   return {
     candidate,
     key: candidateKey(candidate),
     titleCoverage,
     descriptionCoverage,
-    semanticScore,
     score,
-    method: semanticScore === null ? 'lexical' : 'semantic'
+    method: 'lexical'
   };
 };
 
-const findBestMatch = (product, candidates, { usedKeys = new Set(), semanticScores = [] } = {}) => {
+const findBestMatch = (product, candidates, { usedKeys = new Set() } = {}) => {
   const ranked = candidates
-    .map((candidate, index) => {
+    .map((candidate) => {
       if (usedKeys.has(candidateKey(candidate)) || !getCandidateImageUrl(candidate)) return null;
-      return scoreCandidate(product, candidate, semanticScores[index] ?? null);
+      return scoreCandidate(product, candidate);
     })
     .filter(Boolean)
     .sort((left, right) => right.score - left.score || left.key.localeCompare(right.key));
   const best = ranked[0];
   if (!best) return null;
-  const hasSemantic = best.semanticScore !== null;
-  const minimumScore = hasSemantic ? SEMANTIC_MATCH_THRESHOLD : MATCH_THRESHOLD;
-  const minimumCoverage = hasSemantic ? MIN_SEMANTIC_TITLE_COVERAGE : MIN_TITLE_COVERAGE;
-  if (best.score < minimumScore || best.titleCoverage < minimumCoverage) return null;
+  if (best.score < MATCH_THRESHOLD || best.titleCoverage < MIN_TITLE_COVERAGE) return null;
   if (ranked[1] && best.score - ranked[1].score < MIN_MATCH_MARGIN) return null;
   return best;
 };
 
-const isEmbeddingConfigured = () => [
-  process.env.AI_BASE_URL,
-  process.env.AI_API_KEY,
-  process.env.AI_EMBEDDING_MODEL
-].every((value) => typeof value === 'string' && value.trim());
-
-const rankCandidates = async (product, candidates, usedKeys) => {
-  if (!isEmbeddingConfigured() || !candidates.length) {
-    return findBestMatch(product, candidates, { usedKeys });
-  }
-  try {
-    const vectors = await createEmbeddings([
-      textForEmbedding(product),
-      ...candidates.map(candidateTextForEmbedding)
-    ]);
-    const semanticScores = vectors.slice(1).map((vector) => cosineSimilarity(vectors[0], vector));
-    return findBestMatch(product, candidates, { usedKeys, semanticScores });
-  } catch (error) {
-    console.warn('[catalogue-image-sync] Semantic reranking unavailable; applying strict text matching', {
-      message: errorMessage(error)
-    });
-    return findBestMatch(product, candidates, { usedKeys });
-  }
-};
+const rankCandidates = (product, candidates, usedKeys) => findBestMatch(product, candidates, { usedKeys });
 
 const requestCandidates = async (split, productName) => {
   const params = new URLSearchParams({

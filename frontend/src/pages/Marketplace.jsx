@@ -169,7 +169,7 @@ export default function Marketplace() {
                   </label>
                   <label className="flex items-center gap-2 text-sm font-medium">
                     <input type="checkbox" className="accent-brand" checked={params.get('semantic') === '1'} disabled={!searchValue} onChange={(event) => setFilter('semantic', event.target.checked ? '1' : '')}/>
-                    Semantic search with AI
+                    Search by relevance (local)
                   </label>
                   <div className="grid grid-cols-2 gap-3">
                     <label className="flex flex-col gap-1.5 text-sm font-medium">Min price<input className="min-w-0 rounded-xl border border-line px-3 py-3 focus:border-brand focus:outline-none" type="number" min="0" value={params.get('minPrice') || ''} onChange={(event) => setFilter('minPrice', event.target.value)}/></label>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../../../services/api';
 
@@ -12,6 +12,7 @@ export function useListingForm(edit) {
   const [files, setFiles] = useState([]);
   const [error, setError] = useState('');
   const [aiTask, setAiTask] = useState('');
+  const aiTaskRef = useRef(false);
   const [priceSuggestion, setPriceSuggestion] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -41,6 +42,8 @@ export function useListingForm(edit) {
   const selectFiles = (selected) => setFiles(selected);
 
   const generateDescription = async () => {
+    if (aiTaskRef.current) return;
+    aiTaskRef.current = true;
     setAiTask('description');
     setError('');
     try {
@@ -55,11 +58,14 @@ export function useListingForm(edit) {
     } catch (requestError) {
       setError(requestError.message || 'Unable to generate a description.');
     } finally {
+      aiTaskRef.current = false;
       setAiTask('');
     }
   };
 
   const suggestPrice = async () => {
+    if (aiTaskRef.current) return;
+    aiTaskRef.current = true;
     setAiTask('price');
     setError('');
     try {
@@ -69,10 +75,13 @@ export function useListingForm(edit) {
         condition: form.condition
       });
       setPriceSuggestion(data.data);
-      setForm((current) => ({ ...current, price: String(data.data.suggestedPrice) }));
+      if (Number.isFinite(data.data.suggestedPrice)) {
+        setForm((current) => ({ ...current, price: String(data.data.suggestedPrice) }));
+      }
     } catch (requestError) {
       setError(requestError.message || 'Unable to suggest a price.');
     } finally {
+      aiTaskRef.current = false;
       setAiTask('');
     }
   };

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import api from '../src/services/api';
 import Sell from '../src/pages/Sell-tailwind/pages/Sell/index';
+import { useListingForm } from '../src/pages/Sell-tailwind/pages/Sell/useListingForm';
 
 vi.mock('../src/services/api', () => ({
   default: {
@@ -13,7 +14,19 @@ vi.mock('../src/services/api', () => ({
   }
 }));
 
-describe('listing AI assistance', () => {
+function DuplicateRequestHarness() {
+  const { generateDescription } = useListingForm(false);
+  return (
+    <button onClick={() => {
+      void generateDescription();
+      void generateDescription();
+    }}>
+      Generate twice
+    </button>
+  );
+}
+
+describe('listing local assistance', () => {
   beforeEach(() => {
     api.post.mockResolvedValue({
       data: { data: { description: 'A clean, gently used textbook for campus study.' } }
@@ -37,7 +50,7 @@ describe('listing AI assistance', () => {
     await user.type(screen.getByLabelText('Price (₹)'), '300');
     await user.selectOptions(screen.getByLabelText('Category'), 'Books and Study Materials');
     await user.selectOptions(screen.getByLabelText('Condition'), 'Good');
-    await user.click(screen.getByRole('button', { name: 'Generate with AI' }));
+    await user.click(screen.getByRole('button', { name: 'Create description' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/ai/listing/description', {
       title: 'Physics textbook',
@@ -49,8 +62,18 @@ describe('listing AI assistance', () => {
     await waitFor(() => expect(screen.getByLabelText('Description').value).toBe('A clean, gently used textbook for campus study.'));
   });
 
-  it('shows provider configuration errors from the backend', async () => {
-    api.post.mockRejectedValue({ message: 'AI provider rejected the configured credentials or model access (HTTP 401)' });
+  it('explains when there is not enough local data for a price estimate', async () => {
+    api.post.mockResolvedValueOnce({
+      data: {
+        data: {
+          suggestedPrice: null,
+          minPrice: null,
+          maxPrice: null,
+          reason: 'There are no active campus listings with this category and condition yet, so there is not enough data for a local estimate.',
+          comparableCount: 0
+        }
+      }
+    });
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={['/sell']}>
@@ -58,7 +81,23 @@ describe('listing AI assistance', () => {
       </MemoryRouter>
     );
 
-    await user.click(screen.getByRole('button', { name: 'Generate with AI' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('AI provider rejected the configured credentials or model access (HTTP 401)');
+    await user.click(screen.getByRole('button', { name: 'Estimate from listings' }));
+    expect((await screen.findByRole('status')).textContent).toContain('not enough data');
+  });
+
+  it('prevents duplicate AI requests while a request is in flight', async () => {
+    let finishRequest;
+    api.post.mockReturnValueOnce(new Promise((resolve) => { finishRequest = resolve; }));
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <DuplicateRequestHarness/>
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Generate twice' }));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    finishRequest({ data: { data: { description: 'Generated copy.' } } });
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
   });
 });

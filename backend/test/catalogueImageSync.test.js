@@ -74,14 +74,11 @@ test('matching covers plural product names and checks every Shopify taxonomy can
   assert.equal(best.titleCoverage, 1);
 });
 
-test('semantic reranking can resolve a strong category-compatible candidate without broad category-only matches', () => {
+test('local image matching rejects synonym-only candidates without a paid embedding service', () => {
   const synonymCandidate = match({
     product_title: 'Wireless noise isolating headset',
     product_description: 'Bluetooth audio device for travel.'
   });
-  const ranked = findBestMatch(product, [synonymCandidate], { semanticScores: [0.96] });
-  assert.ok(ranked);
-  assert.equal(ranked.method, 'semantic');
   assert.equal(findBestMatch(product, [synonymCandidate]), null);
 });
 
